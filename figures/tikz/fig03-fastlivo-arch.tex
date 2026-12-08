@@ -1,25 +1,46 @@
 % 图 2.1：FAST-LIVO 异步紧耦合滤波系统数据流（黑白高对比，原生 LaTeX 公式）
-\begin{tikzpicture}[node distance=7mm and 8mm]
-  % 第一行主干
-  \node[statebox, minimum width=24mm] (prev) {上一时刻后验\\$(\xhat_{k-1}^+,\, \bm{P}_{k-1}^+)$};
-  \node[proc, right=of prev, minimum width=27mm] (imu) {IMU 离散递推\\先验 $(\xhat_k^-,\, \bm{P}_k^-)$};
+\begin{tikzpicture}[>=Stealth]
+  % 主干左侧节点
+  \node[statebox, minimum width=19.5mm, inner sep=4pt] (prev)
+    {上一时刻后验\\$(\xhat_{k-1}^+,\, \bm{P}_{k-1}^+)$};
+  \node[proc, right=3.5mm of prev, minimum width=21.5mm, inner sep=4pt] (imu)
+    {IMU 离散递推\\先验 $(\xhat_k^-,\, \bm{P}_k^-)$};
 
-  % 中间并列量测分支
-  \node[proc, above right=4mm and 11mm of imu, minimum width=30mm] (lio) {LIO 点到面量测\\$\bm{r}_L,\, \bm{H}_L,\, \bm{V}_L$};
-  \node[proc, below right=4mm and 11mm of imu, minimum width=30mm] (vio) {VIO 稀疏光度量测\\$\bm{r}_C,\, \bm{H}_C,\, \bm{V}_C$};
+  % 中间并列量测分支（左侧预留 12mm 通道，给“激光帧/图像帧”充足留白）
+  \node[proc, anchor=west, minimum width=24.5mm, inner sep=4pt] (lio)
+    at ($(imu.east) + (12mm, 8.5mm)$)
+    {LIO 点到面量测\\$\bm{r}_L,\, \bm{H}_L,\, \bm{V}_L$};
+  \node[proc, anchor=west, minimum width=24.5mm, inner sep=4pt] (vio)
+    at ($(imu.east) + (12mm, -8.5mm)$)
+    {VIO 稀疏光度量测\\$\bm{r}_C,\, \bm{H}_C,\, \bm{V}_C$};
 
-  % 汇聚至 ESIKF 更新与输出
-  \node[proc, right=38mm of imu, minimum width=28mm] (esikf) {ESIKF 迭代更新\\（$18\times 18$ 低维求逆）};
-  \node[statebox, right=of esikf, minimum width=24mm] (post) {当前时刻后验\\$(\xhat_k^+,\, \bm{P}_k^+)$};
+  % 主干右侧节点（严格基于 lio.east 定位，保证右侧 6.5mm 净通道，绝不穿框）
+  \node[proc, anchor=west, minimum width=23.5mm, inner sep=4pt] (esikf)
+    at ($(lio.east |- imu.east) + (6.5mm, 0)$)
+    {ESIKF 迭代更新\\{\scriptsize（$18\times 18$ 低维求逆）}};
+  \node[statebox, right=3.5mm of esikf, minimum width=19.5mm, inner sep=4pt] (post)
+    {当前时刻后验\\$(\xhat_k^+,\, \bm{P}_k^+)$};
 
-  % 连线
+  % 分流与汇合折点坐标
+  \coordinate (split) at ($(imu.east) + (2.5mm, 0)$);
+  \coordinate (merge) at ($(lio.east |- imu.east) + (3.25mm, 0)$);
+
+  % 前向主干与分流连线
   \draw[flow] (prev) -- (imu);
-  \draw[flow] (imu.east) -- ++(4mm, 0) |- node[pos=0.72, above, font=\scriptsize] {激光帧} (lio.west);
-  \draw[flow] (imu.east) -- ++(4mm, 0) |- node[pos=0.72, below, font=\scriptsize] {图像帧} (vio.west);
-  \draw[flow] (lio.east) -| ($(esikf.west)-(4mm,0)$) -- (esikf.west);
-  \draw[flow] (vio.east) -| ($(esikf.west)-(4mm,0)$) -- (esikf.west);
+  \draw[black, line width=0.85pt] (imu.east) -- (split);
+  \draw[flow] (split) |- node[pos=0.73, above=1.5pt, font=\scriptsize] {激光帧} (lio.west);
+  \draw[flow] (split) |- node[pos=0.73, below=1.5pt, font=\scriptsize] {图像帧} (vio.west);
+
+  % 汇合连线（严格位于 lio/vio 与 esikf 之间的净通道内）
+  \draw[black, line width=0.85pt] (lio.east) -| (merge);
+  \draw[black, line width=0.85pt] (vio.east) -| (merge);
+  \draw[flow] (merge) -- (esikf.west);
   \draw[flow] (esikf) -- (post);
 
-  % 底部闭环反馈线
-  \draw[feedback] (post.south) -- ++(0, -14mm) -| node[pos=0.25, below, font=\scriptsize] {递归至下一采样时刻并增量更新局部地图} (prev.south);
+  % 底部闭环反馈线（严格位于 vio.south 下方 5.5mm，留白充裕）
+  \coordinate (fb_r) at ($(post.south |- vio.south) + (0, -5.5mm)$);
+  \coordinate (fb_l) at ($(prev.south |- vio.south) + (0, -5.5mm)$);
+  \draw[feedback] (post.south) -- (fb_r)
+    -- node[midway, below=1.5pt, font=\scriptsize] {递归至下一采样时刻并增量更新局部地图} (fb_l)
+    -- (prev.south);
 \end{tikzpicture}
