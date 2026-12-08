@@ -559,7 +559,6 @@
   可见，普通 EKF 仅执行 $\kappa=0$ 一轮，因起点斜率偏缓而严重过冲至 $5.36$；IEKF 在 $\kappa=1$ 处因残差翻负迅速拉回，三轮即收敛至真实 MAP 最优解 $\hat{x}^+ = 3.92$（几何收敛轨迹见图~\ref{fig:ekf-vs-iekf}），最终后验方差 $P^+ \approx (0.333 + 4\times 1.568^2)^{-1} \approx 0.098$。
 \end{solution}
 
-\newpage
 \begin{figure}[!htbp]
   \centering
   \input{figures/tikz/fig07-ekf-vs-iekf.tex}
@@ -567,6 +566,7 @@
   \label{fig:ekf-vs-iekf}
 \end{figure}
 
+\FloatBarrier
 % ============================================================================
 \section{本章习题}
 % ============================================================================
