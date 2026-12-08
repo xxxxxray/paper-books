@@ -1,0 +1,27 @@
+% 图 1.1：一维高斯先验、似然与后验融合示意（黑白高对比）
+\begin{tikzpicture}[scale=1.0]
+  % 坐标轴
+  \draw[axis] (-0.3, 0) -- (8.8, 0) node[right] {$x$};
+  \draw[axis] (0, -0.2) -- (0, 3.3) node[above] {概率密度（未归一化）};
+
+  % 先验 p(x)：宽且矮，虚线，中心 x^- = 2.6
+  \draw[black!85, line width=0.95pt, dashed, domain=0.2:6.4, samples=120]
+    plot (\x, {1.15 * exp(-(\x - 2.6)^2 / 2.2)});
+  \draw[auxline] (2.6, 0) -- (2.6, 1.15);
+  \node[below] at (2.6, -0.08) {$\hat{x}^-$};
+  \node[above left] at (1.85, 1.05) {先验 $p(x)$};
+
+  % 似然 p(z|x)：较窄，点划线，中心 z = 5.6
+  \draw[black!85, line width=0.95pt, dash dot, domain=2.8:8.3, samples=120]
+    plot (\x, {2.05 * exp(-(\x - 5.6)^2 / 0.85)});
+  \draw[auxline] (5.6, 0) -- (5.6, 2.05);
+  \node[below] at (5.6, -0.08) {$z$};
+  \node[above right] at (6.05, 1.75) {似然 $p(z\mid x)$};
+
+  % 后验 p(x|z)：最窄且最高，加粗纯黑实线，中心 x^+ = 4.9
+  \draw[black, line width=1.45pt, domain=2.6:7.3, samples=120]
+    plot (\x, {2.85 * exp(-(\x - 4.9)^2 / 0.55)});
+  \draw[black, line width=0.8pt] (4.9, 0) -- (4.9, 2.85);
+  \node[below] at (4.9, -0.08) {$\hat{x}^+$};
+  \node[above] at (4.9, 2.92) {\textbf{后验 $p(x\mid z)$}};
+\end{tikzpicture}

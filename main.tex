@@ -1,0 +1,74 @@
+\documentclass[lang=cn,newtx,10pt,scheme=chinese,color=black]{elegantbook}
+
+% ============================================================================
+% 封面与元信息
+% ============================================================================
+\title{多传感器融合与 SLAM 论文精读讲义}
+\subtitle{从数学底座、算法推导到工程直觉的系统教案}
+
+\author{学习与讲义笔记}
+\institute{自主研学与论文精读系列}
+\date{\today}
+\version{0.1}
+\bioinfo{核心定位}{论文解读 $\times$ 基础补课 $\times$ 教案演练}
+\extrainfo{不跳过推导，不悬空直觉：每一篇论文都拆解到能手推、能讲透、能复现。}
+
+\setcounter{tocdepth}{3}
+
+\logo{logo-blue.png}
+\cover{cover.jpg}
+
+% 封面色带颜色（黑白灰高对比）
+\definecolor{customcolor}{RGB}{35, 35, 35}
+\colorlet{coverlinecolor}{customcolor}
+
+% ============================================================================
+% 加载自定义环境与数学宏
+% ============================================================================
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{etoolbox}
+\input{preamble/tikz-styles.tex}
+\input{preamble/custom-boxes.tex}
+\input{preamble/math-macros.tex}
+
+% 参考文献
+\addbibresource[location=local]{reference.bib}
+
+% ============================================================================
+% 正文开始
+% ============================================================================
+\begin{document}
+
+\maketitle
+\frontmatter
+
+% 讲义使用说明（前言）
+\chapter*{讲义体例与阅读指南}
+\addcontentsline{toc}{chapter}{讲义体例与阅读指南}
+
+本讲义旨在同时解决学习前沿论文时的两个常见痛点：\textbf{只看论文容易“基础悬空、推导跳步”}，而\textbf{只补基础又容易“脱离场景、抓不住主线”}。因此，全书采用\textbf{双轨分层体例}，通过不同几何标识与线框样式的模块将内容明确区分：
+
+\begin{itemize}
+  \item \textbf{\boxiconSquare\hspace{0.4em}论文锚点（Paper Box）}：紧扣原论文的数学模型、核心假设、公式编号与主要贡献，确保推导不偏离主线。
+  \item \textbf{\boxiconDiamond\hspace{0.4em}基础补课（Prerequisite）}：针对前置数学与算法基础（如二次型、协方差传播、旋转群 $\SO{3}$）提供紧凑推导与严格定义。
+  \item \textbf{\boxiconCircle\hspace{0.4em}现实理解与物理直觉（Intuition）}：通过几何图景、物理量纲及极限退化情形阐明公式的物理含义。
+  \item \textbf{\boxiconTriangle\hspace{0.4em}抽象理解与数学本质（Abstraction）}：提炼不同算法背后的统一数学结构与优化范式。
+  \item \textbf{算法流程（Algorithm）}与\textbf{算例 / 习题（Example / Exercise）}：通过规范步骤框、手算数值例与自测习题完成闭环验证。
+\end{itemize}
+
+\tableofcontents
+
+\mainmatter
+
+% 第一篇：数学底座与激光-惯性-视觉紧耦合里程计
+\part{状态估计底座与 FAST-LIVO 精读}
+
+\include{chapters/ch01-estimation-foundation}
+\include{chapters/ch02-fastlivo}
+
+% 参考文献
+\backmatter
+\printbibliography[heading=bibintoc, title={参考文献}]
+
+\end{document}

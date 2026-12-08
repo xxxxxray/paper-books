@@ -1,0 +1,49 @@
+% ============================================================================
+% 常用数学与 SLAM / 状态估计符号宏
+% 约定：向量用粗体小写 \bm{x}，矩阵用粗体大写 \bm{A}，集合/流形用 \mathcal{M}
+% ============================================================================
+
+% 常用数域与流形
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\M}{\mathcal{M}}
+\newcommand{\SO}[1]{\mathrm{SO}(#1)}
+\newcommand{\SE}[1]{\mathrm{SE}(#1)}
+\newcommand{\so}[1]{\mathfrak{so}(#1)}
+\newcommand{\se}[1]{\mathfrak{se}(#1)}
+
+% 李群指数映射与对数映射
+\newcommand{\Exp}{\operatorname{Exp}}
+\newcommand{\Log}{\operatorname{Log}}
+
+% 反对称矩阵算子 (hat) 与逆算子 (vee)
+\newcommand{\hatop}[1]{\left[#1\right]_\times}
+\newcommand{\skewm}[1]{\lfloor #1 \rfloor_\times}
+
+% 范数、内积、转置、逆、迹
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1 \right\rvert}
+\newcommand{\T}{^\mathsf{T}}
+\newcommand{\inv}{^{-1}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+
+% 概率与优化
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+
+% 坐标变换快捷记号：从坐标系 B 到坐标系 A 的旋转/平移/变换
+% 例如 \Rot{G}{I} 表示 {}^G\bm{R}_I
+\newcommand{\Rot}[2]{{}^{#1}\!\bm{R}_{#2}}
+\newcommand{\Pos}[2]{{}^{#1}\!\bm{p}_{#2}}
+\newcommand{\Vel}[2]{{}^{#1}\!\bm{v}_{#2}}
+\newcommand{\Trans}[2]{{}^{#1}\!\bm{T}_{#2}}
+\newcommand{\Pt}[1]{{}^{#1}\!\bm{p}}
+
+% 状态估计记号：真值、预测值（先验）、估计值（后验）、误差态
+\newcommand{\xtrue}{\bm{x}}
+\newcommand{\xhat}{\hat{\bm{x}}}
+\newcommand{\xbar}{\bar{\bm{x}}}
+\newcommand{\dx}{\delta\bm{x}}

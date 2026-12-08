@@ -1,0 +1,25 @@
+% 图 2.1：FAST-LIVO 异步紧耦合滤波系统数据流（黑白高对比，原生 LaTeX 公式）
+\begin{tikzpicture}[node distance=7mm and 8mm]
+  % 第一行主干
+  \node[statebox, minimum width=24mm] (prev) {上一时刻后验\\$(\xhat_{k-1}^+,\, \bm{P}_{k-1}^+)$};
+  \node[proc, right=of prev, minimum width=27mm] (imu) {IMU 离散递推\\先验 $(\xhat_k^-,\, \bm{P}_k^-)$};
+
+  % 中间并列量测分支
+  \node[proc, above right=4mm and 11mm of imu, minimum width=30mm] (lio) {LIO 点到面量测\\$\bm{r}_L,\, \bm{H}_L,\, \bm{V}_L$};
+  \node[proc, below right=4mm and 11mm of imu, minimum width=30mm] (vio) {VIO 稀疏光度量测\\$\bm{r}_C,\, \bm{H}_C,\, \bm{V}_C$};
+
+  % 汇聚至 ESIKF 更新与输出
+  \node[proc, right=38mm of imu, minimum width=28mm] (esikf) {ESIKF 迭代更新\\（$18\times 18$ 低维求逆）};
+  \node[statebox, right=of esikf, minimum width=24mm] (post) {当前时刻后验\\$(\xhat_k^+,\, \bm{P}_k^+)$};
+
+  % 连线
+  \draw[flow] (prev) -- (imu);
+  \draw[flow] (imu.east) -- ++(4mm, 0) |- node[pos=0.72, above, font=\scriptsize] {激光帧} (lio.west);
+  \draw[flow] (imu.east) -- ++(4mm, 0) |- node[pos=0.72, below, font=\scriptsize] {图像帧} (vio.west);
+  \draw[flow] (lio.east) -| ($(esikf.west)-(4mm,0)$) -- (esikf.west);
+  \draw[flow] (vio.east) -| ($(esikf.west)-(4mm,0)$) -- (esikf.west);
+  \draw[flow] (esikf) -- (post);
+
+  % 底部闭环反馈线
+  \draw[feedback] (post.south) -- ++(0, -14mm) -| node[pos=0.25, below, font=\scriptsize] {递归至下一采样时刻并增量更新局部地图} (prev.south);
+\end{tikzpicture}

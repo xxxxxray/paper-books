@@ -1,0 +1,68 @@
+% ============================================================================
+% 全书统一 TikZ 黑白灰高对比学术绘图样式库
+% 规范依据：WRITING_SPEC.md §3
+% ============================================================================
+\usetikzlibrary{arrows.meta, positioning, calc, shapes.geometric, fit}
+
+\tikzset{
+  % 全局默认箭头与字体
+  >=Stealth,
+  every node/.style={font=\small},
+  % 标准流程框（白底黑框，高对比）
+  proc/.style={
+    rectangle,
+    draw=black,
+    line width=0.85pt,
+    fill=white,
+    rounded corners=1.5pt,
+    align=center,
+    inner sep=5pt,
+    minimum height=10mm
+  },
+  % 强调/核心状态框（微灰底 + 加粗黑框）
+  statebox/.style={
+    rectangle,
+    draw=black,
+    line width=1.1pt,
+    fill=black!7,
+    rounded corners=1.5pt,
+    align=center,
+    inner sep=5pt,
+    minimum height=10mm
+  },
+  % 判定/分支菱形框
+  decision/.style={
+    diamond,
+    draw=black,
+    line width=0.85pt,
+    fill=white,
+    aspect=2.1,
+    align=center,
+    inner sep=2.5pt
+  },
+  % 主数据流箭头
+  flow/.style={
+    ->,
+    draw=black,
+    line width=0.85pt
+  },
+  % 反馈/次级虚线箭头
+  feedback/.style={
+    ->,
+    draw=black!80,
+    line width=0.8pt,
+    dashed
+  },
+  % 坐标轴样式
+  axis/.style={
+    ->,
+    draw=black!85,
+    line width=0.8pt
+  },
+  % 辅助投影虚线
+  auxline/.style={
+    draw=black!65,
+    line width=0.65pt,
+    densely dashed
+  }
+}

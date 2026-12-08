@@ -1,0 +1,263 @@
+\chapter{状态估计基础：从贝叶斯推断到迭代卡尔曼滤波}
+\label{ch:bayes-to-kf}
+
+\begin{introduction}
+  \item \textbf{本章定位}：建立多传感器融合与 SLAM 所需的概率状态估计底座，打通从贝叶斯定理到多维迭代扩展卡尔曼滤波（IEKF）的完整数学链条。
+  \item \textbf{核心内容}：贝叶斯推断（先验、似然、后验）、高斯最大后验估计（MAP）与加权最小二乘的等价性、多维卡尔曼更新与 Woodbury 低维求逆、先验协方差传播，以及非线性系统的 EKF/IEKF 线性化。
+  \item \textbf{符号约定}：全书统一以 $\xhat^-, \bm{P}^-$ 表示先验均值与协方差，以 $\xhat^+, \bm{P}^+$ 表示后验均值与协方差，以 $\bm{Q}_d$ 表示离散过程噪声协方差，以 $\bm{V}$ 表示量测噪声协方差（避免与旋转矩阵 $\bm{R}$ 混用）。
+\end{introduction}
+
+% ============================================================================
+\section{条件概率与贝叶斯推断}
+\label{sec:bayes-inference}
+% ============================================================================
+
+设 $\bm{x} \in \R^n$ 为系统在当前时刻的未知真实状态，$\bm{z} \in \R^m$ 为传感器获取的观测向量。由于运动模型存在未建模误差且传感器读数包含随机噪声，状态估计的目标并非直接求取确定性解析解，而是基于全部可用信息推断状态的条件概率分布 $p(\bm{x} \mid \bm{z})$。
+
+\begin{definition}[贝叶斯定理]
+  由联合概率密度的乘法法则 $p(\bm{x}, \bm{z}) = p(\bm{x} \mid \bm{z})\,p(\bm{z}) = p(\bm{z} \mid \bm{x})\,p(\bm{x})$，当 $p(\bm{z}) > 0$ 时，有
+  \begin{equation}
+    \underbrace{p(\bm{x} \mid \bm{z})}_{\text{后验分布}}
+    = \frac{\overbrace{p(\bm{z} \mid \bm{x})}^{\text{似然函数}} \cdot \overbrace{p(\bm{x})}^{\text{先验分布}}}{\underbrace{p(\bm{z})}_{\text{证据（归一化常数）}}}.
+    \label{eq:bayes-rule}
+  \end{equation}
+\end{definition}
+
+式~\eqref{eq:bayes-rule}~中各项的数学与物理含义如下：
+\begin{enumerate}
+  \item \textbf{先验分布 $p(\bm{x})$}：在引入当前时刻量测 $\bm{z}$ 之前，由历史估计经运动模型递推所得的状态分布。
+  \item \textbf{似然函数 $p(\bm{z} \mid \bm{x})$}：由传感器正向物理模型决定，刻画“若系统处于状态 $\bm{x}$，观测到读数 $\bm{z}$ 的概率密度”。
+  \item \textbf{后验分布 $p(\bm{x} \mid \bm{z})$}：融合先验信息与当前量测信息后的状态条件分布，是状态估计的最终输出对象。
+  \item \textbf{归一化常数 $p(\bm{z}) = \int p(\bm{z} \mid \bm{x})p(\bm{x})\,\mathrm{d}\bm{x}$}：对于已实现的观测值 $\bm{z}$，该项与待估变量 $\bm{x}$ 无关，仅保证后验概率密度积分为 $1$。因此求取后验峰值时可简记为
+  \begin{equation}
+    p(\bm{x} \mid \bm{z}) \propto p(\bm{z} \mid \bm{x})\,p(\bm{x}).
+    \label{eq:bayes-prop}
+  \end{equation}
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{贝叶斯状态估计概念与多传感器融合系统的对应关系}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    概率估计术语 & 数学记号 & 机器人状态估计中的物理对应 \\
+    \midrule
+    状态向量 & $\bm{x}$ & 机器人位姿、速度、IMU 零偏等未知量 \\
+    先验分布 & $p(\bm{x})$ & 由 IMU 运动学递推得到的预测分布 \\
+    传感器量测 & $\bm{z}$ & LiDAR 几何约束或相机像素亮度观测 \\
+    似然函数 & $p(\bm{z} \mid \bm{x})$ & 给定状态下的量测残差噪声模型 \\
+    后验分布 & $p(\bm{x} \mid \bm{z})$ & 滤波器融合先验与量测后的最优估计 \\
+    \bottomrule
+  \end{tabular}
+  \label{tab:bayes-mapping}
+\end{table}
+
+% ============================================================================
+\section{一维线性高斯滤波与卡尔曼增益}
+\label{sec:1d-kf}
+% ============================================================================
+
+在给定后验分布 $p(x \mid z)$ 的条件下，工程中通常选取后验概率密度最大的点作为最优估计，称为\textbf{最大后验估计（Maximum A Posteriori, MAP）}：
+\begin{equation}
+  \hat{x}^+ = \argmax_{x} p(x \mid z) = \argmax_{x} \big(p(z \mid x)\,p(x)\big).
+  \label{eq:map-def}
+\end{equation}
+
+考虑一维标量情形。设先验服从高斯分布 $p(x) = \N(\hat{x}^-, P^-)$，线性量测模型为 $z = x + \nu$，其中量测噪声 $\nu \sim \N(0, V)$ 且与先验误差相互独立，故似然函数为 $p(z \mid x) = \N(x, V)$。
+
+\begin{prereq}[高斯分布的负对数变换]
+  对于一维高斯分布 $p(x) = \frac{1}{\sqrt{2\pi P}} \exp\!\left(-\frac{(x-\mu)^2}{2P}\right)$，由于对数函数严格单调递增，最大化 $p(x \mid z)$ 等价于最小化 $-\ln p(x \mid z)$：
+  \begin{equation}
+    -\ln p(x) = \frac{(x - \mu)^2}{2P} + \frac{1}{2}\ln(2\pi P).
+  \end{equation}
+  第二项与 $x$ 无关，在优化目标函数中可略去。
+\end{prereq}
+
+将先验与似然代入式~\eqref{eq:map-def}~并取负对数，最大后验估计等价于求解如下二次加权最小二乘问题：
+\begin{equation}
+  \hat{x}^+ = \argmin_{x \in \R} J(x), \qquad
+  J(x) = \frac{1}{2}\left[\frac{(x - \hat{x}^-)^2}{P^-} + \frac{(z - x)^2}{V}\right].
+  \label{eq:1d-wls}
+\end{equation}
+
+由于 $J(x)$ 为严格凸二次函数，令一阶导数为零即可求得全局唯一极小值点：
+\begin{equation}
+  \frac{\mathrm{d}J}{\mathrm{d}x} = \frac{x - \hat{x}^-}{P^-} - \frac{z - x}{V} = 0.
+\end{equation}
+整理得后验均值 $\hat{x}^+$ 与卡尔曼增益 $K$：
+\begin{equation}
+  \hat{x}^+ = \hat{x}^- + K(z - \hat{x}^-), \qquad K = \frac{P^-}{P^- + V}.
+  \label{eq:1d-kf-update}
+\end{equation}
+其中 $r \triangleq z - \hat{x}^-$ 称为\textbf{新息（Innovation）}。同时，由 $J(x)$ 的二阶导数（即后验精度）$\frac{\mathrm{d}^2 J}{\mathrm{d}x^2} = (P^-)^{-1} + V^{-1}$，可得后验方差：
+\begin{equation}
+  P^+ = \big((P^-)^{-1} + V^{-1}\big)^{-1} = (1 - K)P^-.
+  \label{eq:1d-kf-cov}
+\end{equation}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig01-bayes-fusion.tex}
+  \caption{一维高斯先验分布 $p(x)$、似然函数 $p(z\mid x)$ 与后验分布 $p(x\mid z)$ 的融合关系（示意图，未按实际比例绘制）。}
+  \label{fig:bayes-fusion}
+\end{figure}
+
+\begin{intuition}[极限情形与方差收缩性质]
+  由式~\eqref{eq:1d-kf-update}~与~\eqref{eq:1d-kf-cov}~可直接读出卡尔曼增益的物理意义：
+  \begin{itemize}
+    \item 当量测噪声方差 $V \to 0$ 时，$K \to 1$，$\hat{x}^+ \to z$，估计完全信任量测；当 $V \to \infty$ 时，$K \to 0$，$\hat{x}^+ \to \hat{x}^-$，估计完全维持先验。
+    \item 由 $(P^+)^{-1} = (P^-)^{-1} + V^{-1}$ 可知，在独立高斯假设下，融合任意有限方差的新量测后，后验方差严格小于先验方差（$P^+ < P^-$），即图~\ref{fig:bayes-fusion}~中后验曲线更为尖锐。需注意，方差变小仅反映模型内部不确定度的降低，若量测存在未建模外点或噪声方差被低估，估计仍可能偏离真值。
+  \end{itemize}
+\end{intuition}
+
+\begin{example}[一维标量状态融合数值计算]
+  设先验位置估计 $\hat{x}^- = 10.00\,\mathrm{m}$，先验标准差 $\sigma^- = 1.00\,\mathrm{m}$（方差 $P^- = 1.00\,\mathrm{m}^2$）；量测读数 $z = 10.60\,\mathrm{m}$，量测标准差 $\sigma_z = 0.50\,\mathrm{m}$（方差 $V = 0.25\,\mathrm{m}^2$）。计算卡尔曼增益 $K$、后验均值 $\hat{x}^+$ 与后验标准差 $\sigma^+$。
+\end{example}
+\begin{solution}
+  依次代入式~\eqref{eq:1d-kf-update}~与~\eqref{eq:1d-kf-cov}：
+  \[
+    K = \frac{1.00}{1.00 + 0.25} = 0.80, \qquad
+    \hat{x}^+ = 10.00 + 0.80 \times (10.60 - 10.00) = 10.48\,\mathrm{m},
+  \]
+  \[
+    P^+ = (1 - 0.80) \times 1.00 = 0.20\,\mathrm{m}^2 \;\Longrightarrow\; \sigma^+ = \sqrt{0.20} \approx 0.447\,\mathrm{m}.
+  \]
+  结果表明，融合后的后验估计更靠近方差较小的量测值，且后验标准差低于任一单一信息源的标准差。
+\end{solution}
+
+% ============================================================================
+\section{多维状态向量下的最大后验估计与卡尔曼更新}
+\label{sec:multidim-kf}
+% ============================================================================
+
+将上述结论推广至多维状态向量 $\bm{x} \in \R^n$ 与量测向量 $\bm{z} \in \R^m$。设先验分布为多元高斯分布 $p(\bm{x}) = \N(\xhat^-, \bm{P}^-)$，线性量测模型为
+\begin{equation}
+  \bm{z} = \bm{H}\bm{x} + \bm{\nu}, \qquad \bm{\nu} \sim \N(\bm{0}, \bm{V}),
+\end{equation}
+其中 $\bm{H} \in \R^{m\times n}$ 为量测矩阵，$\bm{P}^- \in \R^{n\times n}$ 与 $\bm{V} \in \R^{m\times m}$ 均为对称正定协方差矩阵。
+
+\begin{prereq}[多元高斯负对数与二次型矩阵求导]
+  多元高斯分布 $\N(\bm{\mu}, \bm{\Sigma})$ 的负对数密度（略去常数项）为马氏距离平方的一半：
+  \[
+    -\ln p(\bm{x}) = \frac{1}{2}(\bm{x} - \bm{\mu})\T \bm{\Sigma}^{-1} (\bm{x} - \bm{\mu}) = \frac{1}{2}\norm{\bm{x} - \bm{\mu}}_{\bm{\Sigma}^{-1}}^2.
+  \]
+  对任意对称矩阵 $\bm{W}$、确定性矩阵 $\bm{M}$ 与列向量 $\bm{b}$，二次型对列向量 $\bm{x}$ 的梯度满足：
+  \begin{equation}
+    \frac{\partial}{\partial \bm{x}} \left[\frac{1}{2}(\bm{M}\bm{x} - \bm{b})\T \bm{W} (\bm{M}\bm{x} - \bm{b})\right]
+    = \bm{M}\T \bm{W} (\bm{M}\bm{x} - \bm{b}).
+  \end{equation}
+\end{prereq}
+
+由此，多维线性高斯模型的最大后验估计等价于最小化目标函数
+\begin{equation}
+  J(\bm{x}) = \frac{1}{2}\norm{\bm{x} - \xhat^-}_{(\bm{P}^-)^{-1}}^2
+            + \frac{1}{2}\norm{\bm{z} - \bm{H}\bm{x}}_{\bm{V}^{-1}}^2.
+  \label{eq:nd-wls}
+\end{equation}
+令 $\frac{\partial J}{\partial \bm{x}} = \bm{0}$，得后验正规方程：
+\begin{equation}
+  \underbrace{\Big((\bm{P}^-)^{-1} + \bm{H}\T \bm{V}^{-1} \bm{H}\Big)}_{\bm{\Lambda}\text{（后验信息矩阵）}}(\xhat^+ - \xhat^-)
+  = \bm{H}\T \bm{V}^{-1} (\bm{z} - \bm{H}\xhat^-).
+  \label{eq:normal-eq}
+\end{equation}
+求解式~\eqref{eq:normal-eq}~即得信息形式的后验均值与协方差：
+\begin{align}
+  \xhat^+ &= \xhat^- + \bm{K}(\bm{z} - \bm{H}\xhat^-), \label{eq:kf-state}\\
+  \bm{P}^+ &= \bm{\Lambda}^{-1} = \Big((\bm{P}^-)^{-1} + \bm{H}\T \bm{V}^{-1} \bm{H}\Big)^{-1} = (\bm{I} - \bm{K}\bm{H})\bm{P}^-, \label{eq:kf-cov}
+\end{align}
+其中卡尔曼增益 $\bm{K}$ 具有两种严格代数等价的表达形式（可由 Woodbury 矩阵求逆引理互推）：
+\begin{equation}
+  \bm{K} = \underbrace{\bm{P}^-\bm{H}\T (\bm{H}\bm{P}^-\bm{H}\T + \bm{V})^{-1}}_{\text{标准增益形式（求 } m\times m \text{ 逆）}}
+         = \underbrace{\big((\bm{P}^-)^{-1} + \bm{H}\T \bm{V}^{-1} \bm{H}\big)^{-1} \bm{H}\T \bm{V}^{-1}}_{\text{信息矩阵形式（求 } n\times n \text{ 逆）}}.
+  \label{eq:kf-gain}
+\end{equation}
+
+\begin{remark}
+  在数值实现中，式~\eqref{eq:kf-cov}~的 $(\bm{I} - \bm{K}\bm{H})\bm{P}^-$ 可能因浮点舍入误差丧失对称正定性。工程上常采用对称性更稳健的 \textbf{Joseph 形式}：
+  \[
+    \bm{P}^+ = (\bm{I} - \bm{K}\bm{H})\bm{P}^-(\bm{I} - \bm{K}\bm{H})\T + \bm{K}\bm{V}\bm{K}\T.
+  \]
+  在精确算术与最优增益 $\bm{K}$ 条件下，两者完全等价。
+\end{remark}
+
+\begin{abstraction}[高维量测下的计算复杂度翻转]
+  在激光雷达与视觉里程计中，状态维度 $n$ 通常很小（例如 $n = 18$），而单帧有效量测维度 $m$ 可达数千（$m \gg n$）。式~\eqref{eq:kf-gain}~右侧的信息矩阵形式将矩阵求逆维度从 $m\times m$ 降至 $n\times n$，这是 FAST-LIO2 与 FAST-LIVO 实现高帧率实时计算的核心代数基础。
+\end{abstraction}
+
+% ============================================================================
+\section{线性状态转移与先验协方差传播}
+\label{sec:cov-propagation}
+% ============================================================================
+
+上述两节讨论了“已知先验 $(\xhat^-, \bm{P}^-)$ 后如何融合量测”。在递推滤波中，当前时刻的先验须由上一时刻的后验经系统运动模型传播得到。
+
+设离散时间线性误差状态转移方程为
+\begin{equation}
+  \dx_{k+1} = \bm{\Phi}_k \dx_k + \bm{G}_k \bm{w}_k,
+  \label{eq:linear-prop}
+\end{equation}
+其中 $\bm{\Phi}_k \in \R^{n\times n}$ 为离散状态转移矩阵，$\bm{w}_k \sim \N(\bm{0}, \bm{Q}_{w,k})$ 为零均值过程噪声且与上一步状态误差 $\dx_k$ 相互独立。
+
+\begin{theorem}[线性变换下的协方差传播]
+  设随机向量 $\bm{e}$ 的协方差矩阵为 $\Cov(\bm{e}) = \E[(\bm{e}-\E[\bm{e}])(\bm{e}-\E[\bm{e}])\T] = \bm{\Sigma}$，则对任意确定性矩阵 $\bm{M}$，线性变换 $\bm{M}\bm{e}$ 的协方差满足
+  \begin{equation}
+    \Cov(\bm{M}\bm{e}) = \bm{M}\,\Cov(\bm{e})\,\bm{M}\T.
+  \end{equation}
+\end{theorem}
+\begin{proof}
+  令零均值向量 $\tilde{\bm{e}} = \bm{e} - \E[\bm{e}]$，由期望的线性性质直接展开：
+  \[
+    \Cov(\bm{M}\bm{e}) = \E\big[(\bm{M}\tilde{\bm{e}})(\bm{M}\tilde{\bm{e}})\T\big]
+    = \E\big[\bm{M}\tilde{\bm{e}}\tilde{\bm{e}}\T\bm{M}\T\big]
+    = \bm{M}\,\E[\tilde{\bm{e}}\tilde{\bm{e}}\T]\,\bm{M}\T
+    = \bm{M}\bm{\Sigma}\bm{M}\T.
+  \]
+\end{proof}
+
+对式~\eqref{eq:linear-prop}~两端取协方差，并利用 $\dx_k$ 与 $\bm{w}_k$ 独立（交叉期望为零），即得先验协方差传播方程：
+\begin{equation}
+  \bm{P}_{k+1}^- = \bm{\Phi}_k \bm{P}_k^+ \bm{\Phi}_k\T + \bm{Q}_{d,k},
+  \qquad \bm{Q}_{d,k} \triangleq \bm{G}_k \bm{Q}_{w,k} \bm{G}_k\T.
+  \label{eq:cov-prop}
+\end{equation}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig02-cov-ellipse.tex}
+  \caption{一维匀加速运动模型下，位置误差 $\delta p$ 与速度误差 $\delta v$ 经状态转移后产生非零交叉协方差 $P_{pv}^- > 0$（示意图，未按实际比例绘制）。}
+  \label{fig:cov-ellipse}
+\end{figure}
+
+\begin{intuition}[交叉协方差的物理作用]
+  以一维位置-速度状态 $(\delta p, \delta v)\T$ 为例，经步长 $\Delta t$ 后有 $\delta p_{k+1} = \delta p_k + \Delta t\,\delta v_k$。即便 $k$ 时刻位置与速度误差相互独立（$\bm{P}_k^+$ 为对角阵），经式~\eqref{eq:cov-prop}~传播后，非对角元 $P_{pv}^- = \Delta t\,P_{vv}^+ > 0$ 亦变为非零（如图~\ref{fig:cov-ellipse}~所示）。这意味着即便下一时刻传感器\textbf{仅直接量测位置}，卡尔曼滤波仍能借助交叉协方差 $P_{pv}^-$ 间接修正速度误差——这正是紧耦合系统中雷达与相机能够在线校准 IMU 速度与零偏的根本原因。
+\end{intuition}
+
+% ============================================================================
+\section{非线性系统的线性化扩展：EKF 与 IEKF}
+\label{sec:ekf-iekf}
+% ============================================================================
+
+实际机器人系统的量测方程 $\bm{z} = h(\bm{x}) + \bm{\nu}$ 通常为强非线性函数（例如三维点云坐标变换与相机透视投影）。
+
+\begin{enumerate}
+  \item \textbf{扩展卡尔曼滤波（EKF）}：在先验估计 $\xhat^-$ 处对非线性函数 $h(\bm{x})$ 作一阶泰勒展开：
+  \begin{equation}
+    h(\bm{x}) \approx h(\xhat^-) + \bm{H}(\bm{x} - \xhat^-), \qquad
+    \bm{H} \triangleq \left.\frac{\partial h(\bm{x})}{\partial \bm{x}}\right|_{\bm{x} = \xhat^-},
+  \end{equation}
+  其中 $\bm{H} \in \R^{m\times n}$ 为量测雅可比矩阵。线性化后直接代入式~\eqref{eq:kf-state}--\eqref{eq:kf-gain}~完成单次更新。
+
+  \item \textbf{迭代扩展卡尔曼滤波（IEKF）}：当先验 $\xhat^-$ 与真值偏差较大时，单次泰勒展开会引入显著线性化误差。IEKF 将线性化点设为当前迭代估计 $\xhat^{\kappa}$（初值 $\xhat^{0} = \xhat^-$），反复重新计算残差与雅可比矩阵 $\bm{H}^{\kappa}$ 并求解局部更新步长，直至收敛。从优化视角看，IEKF 与在 MAP 目标函数~\eqref{eq:nd-wls}~上执行\textbf{高斯-牛顿（Gauss-Newton）迭代优化}严格等价。
+\end{enumerate}
+
+% ============================================================================
+\section{本章习题}
+% ============================================================================
+
+\begin{exercise}
+  \begin{enumerate}
+    \item 延续第~\ref{sec:1d-kf}~节例题，若量测标准差恶化为 $\sigma_z = 2.00\,\mathrm{m}$（其余参数不变），计算新的卡尔曼增益 $K$、后验均值 $\hat{x}^+$ 与后验标准差 $\sigma^+$，并说明结果偏向先验还是量测。\hfill [对应 L3.2]
+    \item 利用 Woodbury 矩阵求逆引理 $(\bm{M} + \bm{U}\bm{C}\bm{W})^{-1} = \bm{M}^{-1} - \bm{M}^{-1}\bm{U}(\bm{C}^{-1} + \bm{W}\bm{M}^{-1}\bm{U})^{-1}\bm{W}\bm{M}^{-1}$，验证式~\eqref{eq:kf-gain}~中卡尔曼增益的两种形式严格等价。\hfill [对应 L0.5, L3.3]
+    \item 设一维位置-速度离散状态转移矩阵为 $\bm{\Phi} = \begin{bmatrix} 1 & \Delta t \\ 0 & 1 \end{bmatrix}$，初始后验协方差 $\bm{P}_k^+ = \diag(0.04, 0.09)$，时间步长 $\Delta t = 0.1\,\mathrm{s}$，忽略过程噪声 $\bm{Q}_d$，手算传播后的先验协方差矩阵 $\bm{P}_{k+1}^-$。\hfill [对应 L2.2]
+  \end{enumerate}
+\end{exercise}

@@ -1,0 +1,101 @@
+% ============================================================================
+% 讲义与教案模块框（黑白灰高对比学术出版风格）
+% 图标统一采用 TikZ 极简几何矢量符号，确保屏幕与黑白打印均清晰可辨
+% ============================================================================
+
+\newcommand{\boxiconSquare}{\tikz[baseline=-0.5ex]\fill[black] (0,0) rectangle (0.55em,0.55em);}
+\newcommand{\boxiconDiamond}{\tikz[baseline=-0.5ex]\draw[black,line width=0.85pt] (0,0.32em)--(0.32em,0)--(0,-0.32em)--(-0.32em,0)--cycle;}
+\newcommand{\boxiconCircle}{\tikz[baseline=-0.5ex]\fill[black] (0,0) circle (0.28em);}
+\newcommand{\boxiconTriangle}{\tikz[baseline=-0.5ex]\fill[black] (0,-0.25em)--(0.56em,-0.25em)--(0.28em,0.32em)--cycle;}
+\newcommand{\boxiconAlgo}{\tikz[baseline=-0.5ex]\draw[white,line width=0.9pt] (0,-0.22em)--(0.25em,0)--(0,0.22em) (0.28em,-0.22em)--(0.53em,0)--(0.28em,0.22em);}
+
+% 1. 论文锚点框（双粗左线 + 微灰标题栏）
+\newtcolorbox{paperbox}[1][]{
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=black,
+  coltitle=white,
+  colbacktitle=black!88,
+  fonttitle=\bfseries\sffamily\small,
+  title={\tikz[baseline=-0.5ex]\fill[white] (0,0) rectangle (0.52em,0.52em);\hspace{0.5em}论文锚点\ifstrempty{#1}{}{ \;·\; #1}},
+  boxrule=0.7pt,
+  leftrule=3pt,
+  arc=1pt,
+  top=6pt, bottom=6pt, left=8pt, right=8pt,
+  before skip=10pt, after skip=10pt
+}
+
+% 2. 基础补课框（浅灰底 + 纯黑左实线）
+\newtcolorbox{prereq}[1][]{
+  enhanced,
+  breakable,
+  colback=black!4,
+  colframe=black!80,
+  coltitle=black,
+  colbacktitle=black!10,
+  fonttitle=\bfseries\sffamily\small,
+  title={\boxiconDiamond\hspace{0.5em}基础补课\ifstrempty{#1}{}{ \;·\; #1}},
+  boxrule=0.6pt,
+  leftrule=2.5pt,
+  titlerule=0.5pt,
+  arc=1pt,
+  top=6pt, bottom=6pt, left=8pt, right=8pt,
+  before skip=10pt, after skip=10pt
+}
+
+% 3. 现实理解与直觉框（白底 + 虚线细框 + 左实线）
+\newtcolorbox{intuition}[1][]{
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=black!75,
+  coltitle=black,
+  colbacktitle=black!6,
+  fonttitle=\bfseries\sffamily\small,
+  title={\boxiconCircle\hspace{0.5em}现实理解与物理直觉\ifstrempty{#1}{}{ \;·\; #1}},
+  boxrule=0.6pt,
+  leftrule=2.5pt,
+  titlerule=0.4pt,
+  arc=1pt,
+  top=6pt, bottom=6pt, left=8pt, right=8pt,
+  before skip=10pt, after skip=10pt
+}
+
+% 4. 抽象理解与本质框（浅灰底 + 上下粗线）
+\newtcolorbox{abstraction}[1][]{
+  enhanced,
+  breakable,
+  colback=black!3,
+  colframe=black!85,
+  coltitle=black,
+  colbacktitle=black!9,
+  fonttitle=\bfseries\sffamily\small,
+  title={\boxiconTriangle\hspace{0.5em}抽象理解与数学本质\ifstrempty{#1}{}{ \;·\; #1}},
+  boxrule=0.6pt,
+  toprule=1.2pt,
+  bottomrule=1.2pt,
+  leftrule=2.5pt,
+  titlerule=0.4pt,
+  arc=1pt,
+  top=6pt, bottom=6pt, left=8pt, right=8pt,
+  before skip=10pt, after skip=10pt
+}
+
+% 5. 算法流程框（经典三线学术算法风格）
+\newtcolorbox{algobox}[1]{
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=black,
+  coltitle=white,
+  colbacktitle=black!90,
+  fonttitle=\bfseries\sffamily\small,
+  title={\boxiconAlgo\hspace{0.5em}算法流程 \;·\; #1},
+  boxrule=0.7pt,
+  toprule=1.5pt,
+  bottomrule=1.2pt,
+  arc=0.5pt,
+  top=6pt, bottom=6pt, left=10pt, right=10pt,
+  before skip=10pt, after skip=10pt
+}
