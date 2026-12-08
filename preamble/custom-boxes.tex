@@ -99,3 +99,17 @@
   top=6pt, bottom=6pt, left=10pt, right=10pt,
   before skip=10pt, after skip=10pt
 }
+
+% 6. 轻量边界提示 / 补充说明框（仅左竖线 + 极浅灰底，不与大框视觉打架）
+\newtcolorbox{notebox}[1][]{
+  enhanced,
+  breakable,
+  frame hidden,
+  colback=black!3,
+  borderline west={2pt}{0pt}{black!65},
+  arc=0pt,
+  top=5pt, bottom=5pt, left=9pt, right=8pt,
+  before skip=8pt, after skip=8pt,
+  fontupper=\small,
+  before upper={\textbf{\sffamily\ifstrempty{#1}{提示}{提示 \;·\; #1}}\hspace{0.6em}}
+}

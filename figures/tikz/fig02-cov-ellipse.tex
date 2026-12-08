@@ -1,16 +1,25 @@
 % 图 1.2：状态转移前后二维误差椭圆的相关性演化（黑白高对比）
 \begin{tikzpicture}[scale=1.05]
-  % 坐标轴
-  \draw[axis] (-2.6, 0) -- (3.0, 0) node[right] {$\delta p$};
-  \draw[axis] (0, -2.0) -- (0, 2.2) node[above] {$\delta v$};
+  % 底层：传播后椭圆极浅灰底（放在坐标轴下方，避免遮挡坐标轴）
+  \fill[black!5, rotate=32] (0, 0) ellipse (1.65 and 1.15);
 
-  % 传播前：对角协方差，正放虚线椭圆
-  \draw[black!80, line width=0.95pt, dashed] (0, 0) ellipse (1.05 and 1.35);
-  \node[align=left, left] at (-1.15, 1.05) {传播前 $\bm{P}_k^+$\\（$\delta p, \delta v$ 不相关）};
-  \draw[->, black!75, line width=0.65pt] (-1.15, 0.85) -- (-0.82, 0.65);
+  % 坐标轴
+  \draw[axis] (-2.6, 0) -- (3.2, 0) node[right] {$\delta p$};
+  \draw[axis] (0, -2.0) -- (0, 2.2) node[above] {$\delta v$};
 
   % 传播后：旋转倾斜加粗实线椭圆，体现正相关性 P_pv > 0
   \draw[black, line width=1.35pt, rotate=32] (0, 0) ellipse (1.65 and 1.15);
-  \node[align=left, right] at (1.35, 1.35) {\textbf{传播后 $\bm{P}_{k+1}^-$}\\（产生正相关性 $P_{pv}^- > 0$）};
-  \draw[->, black, line width=0.7pt] (1.35, 1.15) -- (0.98, 0.92);
+
+  % 传播前：对角协方差，正放虚线椭圆
+  \draw[black!85, line width=1.0pt, dashed] (0, 0) ellipse (1.05 and 1.35);
+
+  % 标注：传播前（指向虚线左上方独立边界点）
+  \node[align=left, left] at (-1.20, 1.48) {传播前 $\bm{P}_k^+$（虚线）\\[-1pt]{\footnotesize 正放椭圆，$\delta p, \delta v$ 不相关}};
+  \draw[->, >=Stealth, black!80, line width=0.7pt] (-1.20, 1.38) -- (-0.48, 1.21);
+  \fill[black!80] (-0.45, 1.20) circle (1.4pt);
+
+  % 标注：传播后（指向实线右上长轴端点）
+  \node[align=left, right] at (1.75, 1.32) {\textbf{传播后 $\bm{P}_{k+1}^-$（实线）}\\[-1pt]{\footnotesize 斜拉变大，产生 $P_{pv}^- > 0$}};
+  \draw[->, >=Stealth, black, line width=0.75pt] (1.75, 1.20) -- (1.43, 0.90);
+  \fill[black] (1.40, 0.87) circle (1.5pt);
 \end{tikzpicture}
