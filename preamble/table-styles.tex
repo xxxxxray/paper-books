@@ -1,0 +1,21 @@
+% ============================================================================
+% 全书统一学术三线表样式库
+% 规范依据：WRITING_SPEC.md §3
+% ============================================================================
+
+% 统一表格字号与行距（与 TikZ 插图 \small 保持同一视觉节奏）
+\newcommand{\tabstyle}{%
+  \small
+  \renewcommand{\arraystretch}{1.22}%
+}
+
+% 仅作用于浮动 table 环境，避免影响 elegantbook 封面内部 tabular
+\AtBeginEnvironment{table}{\tabstyle}
+
+% 窄列定宽对齐列类型（避免默认两端对齐在窄列中产生松散字距）
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+% 全书图表标题统一悬挂缩进（多行换行时与标题正文左对齐，不与“图/表”标签平齐）
+\captionsetup{format=hang, singlelinecheck=true, font=small}
