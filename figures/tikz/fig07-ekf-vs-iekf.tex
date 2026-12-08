@@ -1,0 +1,97 @@
+% 例题 1.3 精确几何对比：非线性量测 h(x) = 0.2x^2 下 EKF 单步过冲与 IEKF 重线性化收敛
+% 严格使用例题参数：x^- = 1.40, P^- = 3.00, z = 3.20, V = 0.25
+% 迭代序列：x^(0)=1.40 -> x^(1)=5.36 (EKF) -> x^(2)=4.12 -> x^(3)=3.92 (收敛)
+\begin{tikzpicture}[x=1.68cm, y=0.88cm, >=Stealth]
+  % 坐标轴
+  \draw[axis] (-0.15, 0) -- (6.55, 0) node[right] {状态 $x$};
+  \draw[axis] (0, -0.15) -- (0, 6.65) node[above] {量测预测 $h(x) = 0.2x^2$};
+
+  % 纵轴刻度（z = 3.20 与 h(5.36) = 5.75）
+  \draw[black!75, line width=0.6pt] (0, 3.20) -- (-0.07, 3.20)
+    node[left, font=\scriptsize] {$3.20$};
+  \draw[black!75, line width=0.6pt] (0, 5.746) -- (-0.07, 5.746)
+    node[left, font=\scriptsize] {$5.75$};
+
+  % 观测水平线 y = z = 3.20（点划线）
+  \draw[black!75, line width=0.85pt, dash dot] (0, 3.20) -- (6.30, 3.20);
+  \node[above right, font=\footnotesize, black!75] at (0.12, 3.24) {传感器读数 $z = 3.20$};
+
+  % 真实非线性量测曲线 h(x) = 0.2x^2（纯黑粗实线）
+  \draw[black, line width=1.4pt, domain=0:5.62, samples=100]
+    plot (\x, {0.2 * \x * \x});
+  \node[right, font=\footnotesize] at (5.66, 6.28) {\textbf{$h(x)=0.2x^2$}};
+
+  % 切线 L_0(x) = 0.392 + 0.560*(x - 1.40)（在 x^(0)=1.40 处，斜率平缓）
+  \draw[black!70, line width=0.9pt, dashed, domain=0.55:5.85, samples=2]
+    plot (\x, {0.392 + 0.560 * (\x - 1.40)});
+  \node[below right, font=\scriptsize, black!70, rotate=16] at (1.95, 0.68)
+    {$\kappa=0$ 切线（$H^{(0)}=0.56$）};
+
+  % 切线 L_1(x) = 5.746 + 2.144*(x - 5.36)（在 x^(1)=5.36 处，斜率陡峭）
+  \draw[black!60, line width=0.9pt, densely dotted, domain=3.35:5.55, samples=2]
+    plot (\x, {5.746 + 2.144 * (\x - 5.36)});
+  \node[right, font=\scriptsize, black!65, fill=white, inner sep=1.2pt] (lblT1) at (4.24, 1.05)
+    {$\kappa=1$ 重线性化切线};
+  \draw[->, black!60, line width=0.6pt] (lblT1.north west) -- (3.58, 1.93);
+
+  % 切线 L_2(x) = 3.395 + 1.648*(x - 4.12)（在 x^(2)=4.12 处的局部切线段）
+  \draw[black!55, line width=0.75pt, densely dashed, domain=3.70:4.42, samples=2]
+    plot (\x, {3.395 + 1.648 * (\x - 4.12)});
+
+  % 各迭代点竖直辅助线（投射到 x 轴）
+  \draw[auxline] (1.40, 0) -- (1.40, 0.392);
+  \draw[auxline] (5.36, 0) -- (5.36, 5.746);
+  \draw[auxline] (4.12, 0) -- (4.12, 3.395);
+  \draw[black, line width=0.75pt, densely dashed] (3.92, 0) -- (3.92, 3.073);
+
+  % 在 x = 5.36 处高亮负残差 z - h(5.36) = -2.55
+  \draw[<->, black, line width=0.85pt] (5.50, 3.23) -- (5.50, 5.72)
+    node[midway, right=2pt, align=left, font=\scriptsize] {残差翻负\\$z - h(\hat{x}^{(1)}) = -2.55$};
+
+  % 曲线上的四个关键迭代点标记
+  % 1. x^(0) = 1.40（先验起点）
+  \fill[white] (1.40, 0.392) circle (2.2pt);
+  \draw[black, line width=0.9pt] (1.40, 0.392) circle (2.2pt);
+  \node[above left, font=\footnotesize] at (1.36, 0.50) {起点 $\hat{x}^{(0)}=1.40$};
+
+  % 2. x^(1) = 5.36（EKF 单步过冲点）
+  \fill[black!30] (5.36, 5.746) circle (2.3pt);
+  \draw[black, line width=0.9pt] (5.36, 5.746) circle (2.3pt);
+  \node[left, align=right, font=\footnotesize] at (5.16, 5.82)
+    {\textbf{EKF 单步结果} $\hat{x}^{(1)}=5.36$\\[-1pt]{\scriptsize 斜率偏缓导致严重过冲}};
+
+  % 3. x^(2) = 4.12（IEKF 第 1 轮拉回点）
+  \fill[white] (4.12, 3.395) circle (2.1pt);
+  \draw[black, line width=0.9pt] (4.12, 3.395) circle (2.1pt);
+  \node[left, align=right, font=\footnotesize] (lblMid) at (3.85, 4.92)
+    {IEKF 中间点 $\hat{x}^{(2)}=4.12$\\[-1pt]{\scriptsize $\kappa=1$ 拉回，$h=3.40$}};
+  \draw[->, black!80, line width=0.7pt] (lblMid.south east) -- (4.09, 3.49);
+
+  % 4. x^+ = 3.92（IEKF 收敛点）
+  \fill[black] (3.92, 3.073) circle (2.5pt);
+  \node[left, align=right, font=\footnotesize] (lblConv) at (2.88, 3.98)
+    {\textbf{IEKF 收敛点} $\hat{x}^+=3.92$\\[-1pt]{\scriptsize 传感器与先验拉力平衡}};
+  \draw[->, black, line width=0.75pt] (lblConv.south east) -- (3.84, 3.11);
+
+  % x 轴底部刻度（全部四个迭代点均明确标注，3.92 与 4.12 错位避让无重叠）
+  \draw[black!75, line width=0.6pt] (1.40, 0) -- (1.40, -0.07);
+  \draw[black, line width=0.75pt] (3.92, 0) -- (3.92, -0.07);
+  \draw[black!75, line width=0.6pt] (4.12, 0) -- (4.12, -0.07);
+  \draw[black!75, line width=0.6pt] (5.36, 0) -- (5.36, -0.07);
+  \node[below, font=\scriptsize] at (1.40, -0.08) {$1.40$};
+  \node[below left, font=\scriptsize, inner sep=1.5pt] at (3.92, -0.08) {$\mathbf{3.92}$};
+  \node[below right, font=\scriptsize, inner sep=1.5pt] at (4.12, -0.08) {$4.12$};
+  \node[below, font=\scriptsize] at (5.36, -0.08) {$5.36$};
+
+  % 底部三行独立步长箭头（严格对应 kappa = 0, 1, 2 三轮迭代，行距充裕无碰触）
+  \draw[->, black!75, line width=0.85pt] (1.44, -0.62) -- (5.32, -0.62)
+    node[midway, below=1.5pt, font=\scriptsize] {$\kappa=0$（EKF 单步过冲：$1.40 \to 5.36,\ \Delta x^{(0)}=+3.96$）};
+
+  \draw[->, black, line width=0.95pt] (5.32, -1.42) -- (4.15, -1.42);
+  \node[left, font=\scriptsize] at (4.06, -1.42)
+    {$\kappa=1$（首次拉回：$5.36 \to 4.12,\ \Delta x^{(1)}=-1.24$）};
+
+  \draw[->, black, line width=0.95pt] (4.12, -1.86) -- (3.92, -1.86);
+  \node[left, font=\scriptsize] at (3.86, -1.86)
+    {$\kappa=2$（精细收敛：$4.12 \to 3.92,\ \Delta x^{(2)}=-0.20$）};
+\end{tikzpicture}

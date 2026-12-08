@@ -1,0 +1,76 @@
+% 多速率异步卡尔曼滤波不确定度锯齿演化（精确一维仿真数值，黑白高对比）
+% 仿真参数：P0^+ = 0.16, 每次高频预测 P <- P + 0.12 (每周期 M=5 步),
+%          低频量测方差 V = 0.20, 稳态后验 sigma^+ = 0.398, 先验 sigma^- = 0.871
+\begin{tikzpicture}[x=1.42cm, y=4.0cm, >=Stealth]
+  % 坐标轴
+  \draw[axis] (-0.15, 0) -- (8.15, 0) node[right] {时间 $t$};
+  \draw[axis] (0, -0.05) -- (0, 1.15) node[above] {估计标准差 $\sigma(t) = \sqrt{P(t)}$};
+
+  % 纵轴参考虚线与刻度
+  \draw[black!30, line width=0.5pt, dotted] (0, 0.398) -- (7.8, 0.398);
+  \draw[black!30, line width=0.5pt, dotted] (0, 0.871) -- (7.8, 0.871);
+  \draw[black!75, line width=0.6pt] (0, 0.40) -- (-0.08, 0.40) node[left, font=\scriptsize] {$0.40$};
+  \draw[black!75, line width=0.6pt] (0, 0.87) -- (-0.08, 0.87) node[left, font=\scriptsize] {$0.87$};
+  \node[right, font=\scriptsize, black!65] at (7.55, 0.871) {$\sigma^-$};
+  \node[right, font=\scriptsize, black!65] at (7.55, 0.398) {$\sigma^+$};
+
+  % 底部传感器事件时间轴刻度（高频输入 u vs 低频量测 z）
+  % 15 个高频 IMU 预测步：x = 0.5, 1.0, ..., 7.5（每 0.5 单位代表 1 帧 IMU）
+  \foreach \i in {1,...,15} {
+    \pgfmathsetmacro{\tx}{0.5*\i}
+    \draw[black!55, line width=0.6pt] (\tx, 0) -- (\tx, -0.045);
+  }
+  % 3 个低频外部量测时刻：x = 2.5, 5.0, 7.5
+  \foreach \k/\tx in {1/2.5, 2/5.0, 3/7.5} {
+    \draw[black, line width=1.1pt] (\tx, 0) -- (\tx, -0.085);
+    \node[below, font=\scriptsize] at (\tx, -0.09) {$t_{\k}$ ($\bm{z}_{\k}$)};
+  }
+  \node[below, font=\scriptsize] at (0, -0.09) {$t_0$};
+
+  % 第 1 周期（t0 -> t1）：连续 5 次预测 P(u) + 1 次更新 U(z1)
+  \draw[black, line width=1.25pt]
+    (0.0, 0.400) -- (0.5, 0.529) -- (1.0, 0.632) -- (1.5, 0.721) -- (2.0, 0.800) -- (2.5, 0.872);
+  \draw[black, line width=1.15pt, ->] (2.5, 0.872) -- (2.5, 0.408);
+
+  % 第 2 周期（t1 -> t2）
+  \draw[black, line width=1.25pt]
+    (2.5, 0.398) -- (3.0, 0.528) -- (3.5, 0.631) -- (4.0, 0.720) -- (4.5, 0.799) -- (5.0, 0.871);
+  \draw[black, line width=1.15pt, ->] (5.0, 0.871) -- (5.0, 0.408);
+
+  % 第 3 周期（t2 -> t3）
+  \draw[black, line width=1.25pt]
+    (5.0, 0.398) -- (5.5, 0.528) -- (6.0, 0.631) -- (6.5, 0.720) -- (7.0, 0.799) -- (7.5, 0.871);
+  \draw[black, line width=1.15pt, ->] (7.5, 0.871) -- (7.5, 0.408);
+
+  % 中间 IMU 预测节点（空心圆）
+  \foreach \px/\py in {
+    0.5/0.529, 1.0/0.632, 1.5/0.721, 2.0/0.800,
+    3.0/0.528, 3.5/0.631, 4.0/0.720, 4.5/0.799,
+    5.5/0.528, 6.0/0.631, 6.5/0.720, 7.0/0.799} {
+    \fill[white] (\px, \py) circle (1.6pt);
+    \draw[black, line width=0.7pt] (\px, \py) circle (1.6pt);
+  }
+  % 先验峰值点（灰心）与后验谷底点（实心黑）
+  \foreach \px/\py in {2.5/0.872, 5.0/0.871, 7.5/0.871} {
+    \fill[black!35] (\px, \py) circle (2.0pt);
+    \draw[black, line width=0.75pt] (\px, \py) circle (2.0pt);
+  }
+  \foreach \px/\py in {0.0/0.400, 2.5/0.398, 5.0/0.398, 7.5/0.398} {
+    \fill[black] (\px, \py) circle (2.0pt);
+  }
+
+  % 关键机制标注（避开曲线，留白充裕）
+  \node[align=left, font=\footnotesize] (lblP) at (1.15, 1.02)
+    {连续 $M$ 次预测 $\mathcal{P}(\bm{u})$\\[-1pt]{\scriptsize 无量测到达，$\sigma$ 逐步膨胀}};
+  \draw[->, black!75, line width=0.65pt] (1.30, 0.94) -- (1.48, 0.75);
+
+  \node[align=left, font=\footnotesize] (lblU) at (3.85, 0.20)
+    {低频量测到达，触发更新 $\mathcal{U}(\bm{z}_1)$\\[-1pt]{\scriptsize 协方差由 $\sigma_1^-$ 阶跃收缩至 $\sigma_1^+$}};
+  \draw[->, black, line width=0.7pt] (2.82, 0.25) -- (2.54, 0.56);
+
+  % 底部图例条（说明刻线含义）
+  \draw[black!55, line width=0.7pt] (0.2, -0.22) -- (0.2, -0.265);
+  \node[right, font=\scriptsize] at (0.26, -0.242) {高频驱动输入 $\bm{u}_i$（如 IMU，仅执行 $\mathcal{P}$）};
+  \draw[black, line width=1.1pt] (4.05, -0.21) -- (4.05, -0.275);
+  \node[right, font=\scriptsize] at (4.12, -0.242) {低频外部量测 $\bm{z}_k$（如 LiDAR / 相机，执行 $\mathcal{U}$）};
+\end{tikzpicture}

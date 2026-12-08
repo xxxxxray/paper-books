@@ -47,7 +47,8 @@
     概率估计术语 & 数学记号 & 机器人状态估计中的物理对应 \\
     \midrule
     状态向量 & $\bm{x}$ & 机器人位姿、速度、IMU 零偏等未知量 \\
-    先验分布 & $p(\bm{x})$ & 由 IMU 运动学递推得到的预测分布 \\
+    驱动/控制输入 & $\bm{u}$ & 已知控制指令或高频 IMU 读数（自治系统为 $\bm{0}$） \\
+    先验分布 & $p(\bm{x})$ & 由历史估计与输入 $\bm{u}$ 递推得到的预测分布 \\
     传感器量测 & $\bm{z}$ & LiDAR 几何约束或相机像素亮度观测 \\
     似然函数 & $p(\bm{z} \mid \bm{x})$ & 给定状态下的量测残差噪声模型 \\
     后验分布 & $p(\bm{x} \mid \bm{z})$ & 滤波器融合先验与量测后的最优估计 \\
@@ -56,17 +57,68 @@
   \label{tab:bayes-mapping}
 \end{table}
 
+\begin{notebox}[静态记号与时序滤波条件分布的对应关系]
+  在离散时间动态系统中，第 $k$ 步的贝叶斯更新严格写作
+  \[
+    \underbrace{p(\bm{x}_k \mid \bm{z}_{1:k},\, \bm{u}_{0:k-1})}_{\text{后验分布}}
+    \;\propto\;
+    \underbrace{p(\bm{z}_k \mid \bm{x}_k)}_{\text{当前似然}}
+    \cdot
+    \underbrace{p(\bm{x}_k \mid \bm{z}_{1:k-1},\, \bm{u}_{0:k-1})}_{\text{预测先验分布}}.
+  \]
+  驱动输入 $\bm{u}_{k-1}$ 仅参与预测步以生成当前先验，而不直接进入量测似然与更新步。为聚焦单步融合推导，第~\ref{sec:bayes-inference}--\ref{sec:multidim-kf}~节省去时间下标与历史条件，将预测先验简记为 $p(\bm{x})$、将后验简记为 $p(\bm{x}\mid\bm{z})$；预测步与输入 $\bm{u}_k$ 的显式演化方程将于第~\ref{sec:cov-propagation}~节展开。
+\end{notebox}
+
 % ============================================================================
 \section{一维线性高斯滤波与卡尔曼增益}
 \label{sec:1d-kf}
 % ============================================================================
 
-在给定后验分布 $p(x \mid z)$ 的条件下，工程中通常选取后验概率密度最大的点作为最优估计，称为\textbf{最大后验估计（Maximum A Posteriori, MAP）}：
+在展开具体公式推导之前，需先明确\textbf{滤波（Filtering）}问题的数学对象与卡尔曼滤波的严格定义，避免将单步静态贝叶斯更新与完整的时序递推滤波混为一谈。
+
+\begin{definition}[线性高斯状态空间模型与卡尔曼滤波]
+  考虑离散时间线性高斯状态空间模型：
+  \begin{align}
+    \bm{x}_k &= \bm{\Phi}_{k-1}\bm{x}_{k-1} + \bm{u}_{k-1} + \bm{G}_{k-1}\bm{w}_{k-1},
+    && \bm{w}_{k-1} \sim \N(\bm{0}, \bm{Q}_{w,k-1}), \label{eq:kf-def-motion}\\
+    \bm{z}_k &= \bm{H}_k \bm{x}_k + \bm{\nu}_k,
+    && \bm{\nu}_k \sim \N(\bm{0}, \bm{V}_k), \label{eq:kf-def-meas}
+  \end{align}
+  其中初始状态 $\bm{x}_0 \sim \N(\xhat_0^+, \bm{P}_0^+)$，过程噪声 $\bm{w}_{k-1}$、量测噪声 $\bm{\nu}_k$ 与历史状态误差相互独立，驱动输入 $\bm{u}_{k-1}$ 在无已知外部激励的自治系统中可取 $\bm{0}$。\textbf{滤波}的目标是在每个时刻 $k$ 因果地求取基于全部历史信息的后验条件分布 $p(\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1})$。
+
+  \textbf{卡尔曼滤波（Kalman Filter）}即上述线性高斯状态空间模型下求解该贝叶斯滤波问题的\textbf{精确闭式递推算法}（等价于线性最小均方误差最优因果滤波器）。
+\end{definition}
+
+\begin{abstraction}[卡尔曼滤波的递推算子与输入输出结构]
+  在马尔可夫、线性与高斯三项假设下，高斯分布经线性状态转移与贝叶斯乘法后均保持高斯封闭性。由此，全部历史观测 $\bm{z}_{1:k}$ 所含信息可无损压缩为有限维充分统计量——后验均值与协方差对 $(\xhat_k^+, \bm{P}_k^+)$。从算子视角看，卡尔曼滤波是一个带内部状态记忆的因果递推系统：
+  \begin{itemize}
+    \item \textbf{内部状态（记忆）}：上一时刻的后验分布参数 $(\xhat_{k-1}^+, \bm{P}_{k-1}^+)$；
+    \item \textbf{本步外部输入}：驱动输入 $\bm{u}_{k-1}$（可选）与当前传感器量测 $\bm{z}_k$；
+    \item \textbf{本步输出}：当前时刻的后验分布参数 $(\xhat_k^+, \bm{P}_k^+)$，同时作为下一步的内部状态。
+  \end{itemize}
+  同步采样时的单步滤波算子 $\mathcal{KF}_k = \mathcal{U}_k \circ \mathcal{P}_k$ 由两个解耦子算子复合而成（如图~\ref{fig:kf-operator-loop}~所示）：
+  \[
+    (\xhat_{k-1}^+, \bm{P}_{k-1}^+)
+    \;\xrightarrow[\text{输入 }\bm{u}_{k-1}]{\text{预测算子 }\mathcal{P}_k}\;
+    (\xhat_k^-, \bm{P}_k^-)
+    \;\xrightarrow[\text{输入 }\bm{z}_k]{\text{更新算子 }\mathcal{U}_k}\;
+    (\xhat_k^+, \bm{P}_k^+).
+  \]
+  在多速率异步传感器系统中（如第~\ref{ch:fastlivo}~章高频 IMU 与低频 LiDAR/相机融合），无外部量测到达的中间时刻等价于 $\mathcal{U} = \mathrm{Id}$，系统可连续执行多次预测算子 $\mathcal{P}(\bm{u}_M)\circ\cdots\circ\mathcal{P}(\bm{u}_1)$ 累积状态与协方差，待外传感器量测到达后再触发一次更新算子 $\mathcal{U}(\bm{z}_k)$。本节与第~\ref{sec:multidim-kf}~节聚焦推导其中的\textbf{更新算子 $\mathcal{U}_k$}（单步数学本质等价于高斯最大后验估计）；第~\ref{sec:cov-propagation}~节补齐\textbf{预测算子 $\mathcal{P}_k$}，二者闭环组合才构成完整的卡尔曼滤波。
+\end{abstraction}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig05-kf-operator-loop.tex}
+  \caption{卡尔曼滤波的单步递推算子复合结构与输入输出闭环（示意图，未按实际比例绘制）。}
+  \label{fig:kf-operator-loop}
+\end{figure}
+
+下面聚焦更新算子 $\mathcal{U}_k$：在给定当前预测先验分布 $p(x)$ 与量测 $z$ 的条件下，高斯后验分布的峰值与均值重合，因此求取后验均值等价于求解\textbf{最大后验估计（Maximum A Posteriori, MAP）}：
 \begin{equation}
   \hat{x}^+ = \argmax_{x} p(x \mid z) = \argmax_{x} \big(p(z \mid x)\,p(x)\big).
   \label{eq:map-def}
 \end{equation}
-卡尔曼滤波的核心结构由\textbf{预测步（计算先验分布）}与\textbf{更新步（融合量测得到后验分布）}交替构成；本节首先在一维标量情形下完整推导更新步的解析解，第~\ref{sec:cov-propagation}~节再讨论预测步。
 
 考虑一维标量情形。设先验服从高斯分布 $p(x) = \N(\hat{x}^-, P^-)$，线性量测模型为 $z = x + \nu$，其中量测噪声 $\nu \sim \N(0, V)$ 且与先验误差相互独立。在给定真实状态 $x$ 的条件下，量测 $z$ 以 $x$ 为均值、$V$ 为方差波动，故似然函数为 $p(z \mid x) = \N(x, V)$。两者的显式概率密度分别为
 \begin{equation}
@@ -270,14 +322,38 @@
   \;\xrightarrow{\text{更新步（融合 }k+1\text{ 时刻量测）}}\;
   (\xhat_{k+1}^+,\, \bm{P}_{k+1}^+).
 \]
-具体而言，上一时刻的后验并非直接等同于当前先验，而是经系统运动模型向前推演 $\Delta t$ 后，形成尚未引入 $k+1$ 时刻量测前的先验分布。由于传感器与处理器均按离散周期采样，连续时间运动微分方程在相邻采样时刻间积分后即化为离散状态递推方程（连续 IMU 方程到离散转移矩阵的推导见第~\ref{ch:fastlivo}~章）。
+具体而言，上一时刻的后验并非直接等同于当前先验，而是经系统运动模型向前推演 $\Delta t$ 后，形成尚未引入 $k+1$ 时刻量测前的先验分布。在高频内部输入（如 IMU）与低频外部量测（如 LiDAR/相机）并存的多速率异步系统中，两帧量测之间可连续执行多次预测步，使状态不确定度呈现“逐拍膨胀、量测到达时阶跃收缩”的典型锯齿演化特征（见图~\ref{fig:multirate-sawtooth}）。由于传感器与处理器均按离散周期采样，连续时间运动微分方程在相邻采样时刻间积分后即化为离散状态递推方程（连续 IMU 方程到离散转移矩阵的推导见第~\ref{ch:fastlivo}~章）。
 
-预测步需要同时完成两项分工明确的计算：\textbf{均值传播}（$\xhat_k^+ \to \xhat_{k+1}^-$）与\textbf{协方差传播}（$\bm{P}_k^+ \to \bm{P}_{k+1}^-$）。考虑线性离散时间系统，设真实状态与名义（无噪声）状态估计分别按如下方程演化：
-\begin{align}
-  \bm{x}_{k+1} &= \bm{\Phi}_k \bm{x}_k + \bm{u}_k + \bm{G}_k \bm{w}_k, \label{eq:true-state-prop}\\
-  \xhat_{k+1}^- &= \bm{\Phi}_k \xhat_k^+ + \bm{u}_k, \label{eq:nominal-state-prop}
-\end{align}
-其中 $\bm{\Phi}_k \in \R^{n\times n}$ 为离散状态转移矩阵，$\bm{u}_k$ 为已知确定性输入，$\bm{w}_k \sim \N(\bm{0}, \bm{Q}_{w,k})$ 为零均值过程噪声且与历史估计误差相互独立。由于实际运行中未知噪声 $\bm{w}_k$ 的具体实现无法获知，式~\eqref{eq:nominal-state-prop}~将其置零以递推名义均值。
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig06-multirate-sawtooth.tex}
+  \caption{多速率异步卡尔曼滤波中估计标准差 $\sigma(t)$ 的锯齿演化（一维数值仿真：$P_0^+=0.16$，每步预测增广方差 $Q_d=0.12$，每 $M=5$ 步接入一次量测 $V=0.20$）。}
+  \label{fig:multirate-sawtooth}
+\end{figure}
+
+\begin{prereq}[预测步的概率论依据：全概率公式与高斯封闭性]
+  在一般贝叶斯滤波框架下，预测步并非随意的代数外推，而是与更新步的贝叶斯定理式~\eqref{eq:bayes-rule}~严格对偶的\textbf{全概率公式（Chapman--Kolmogorov 方程）}：已知上一时刻后验分布 $p(\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1})$ 与满足马尔可夫性的状态转移密度 $p(\bm{x}_{k+1} \mid \bm{x}_k, \bm{u}_k)$，对全部可能的上一刻状态 $\bm{x}_k$ 积分加权，即可严格定义当前先验分布：
+  \begin{equation}
+    p(\bm{x}_{k+1} \mid \bm{z}_{1:k}, \bm{u}_{0:k})
+    = \int p(\bm{x}_{k+1} \mid \bm{x}_k, \bm{u}_k)\, p(\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1})\,\mathrm{d}\bm{x}_k.
+    \label{eq:chapman-kolmogorov}
+  \end{equation}
+  在一般非线性或非高斯系统中，式~\eqref{eq:chapman-kolmogorov}~不存在解析闭式解，需借助表~\ref{tab:prior-paradigms}~中的采样点或随机粒子进行数值近似。而在\textbf{线性高斯系统}中，独立高斯随机向量的线性组合仍严格服从高斯分布，且多元高斯分布由其均值与协方差唯一确定；因此无需显式求解高维密度积分~\eqref{eq:chapman-kolmogorov}，只需对线性状态转移方程直接求取条件期望（先验均值）与条件协方差（先验协方差），即可完整确定先验分布 $p(\bm{x}_{k+1} \mid \bm{z}_{1:k}, \bm{u}_{0:k}) = \N(\xhat_{k+1}^-, \bm{P}_{k+1}^-)$。
+\end{prereq}
+
+基于上述高斯封闭性，线性高斯系统的预测步归结为两项分工明确的计算：\textbf{均值传播}（$\xhat_k^+ \to \xhat_{k+1}^-$）与\textbf{协方差传播}（$\bm{P}_k^+ \to \bm{P}_{k+1}^-$）。考虑线性离散时间状态转移方程：
+\begin{equation}
+  \bm{x}_{k+1} = \bm{\Phi}_k \bm{x}_k + \bm{u}_k + \bm{G}_k \bm{w}_k,
+  \label{eq:true-state-prop}
+\end{equation}
+其中 $\bm{\Phi}_k \in \R^{n\times n}$ 为离散状态转移矩阵，$\bm{u}_k$ 为已知确定性输入，$\bm{w}_k \sim \N(\bm{0}, \bm{Q}_{w,k})$ 为零均值过程噪声且与历史估计误差相互独立。对式~\eqref{eq:true-state-prop}~两端取给定历史信息 $(\bm{z}_{1:k}, \bm{u}_{0:k})$ 下的条件期望，利用期望的线性性质及 $\E[\bm{w}_k] = \bm{0}$，直接导出\textbf{名义（无噪声）均值预测方程}：
+\begin{equation}
+  \xhat_{k+1}^- \triangleq \E[\bm{x}_{k+1} \mid \bm{z}_{1:k}, \bm{u}_{0:k}]
+  = \bm{\Phi}_k \E[\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1}] + \bm{u}_k + \bm{G}_k \underbrace{\E[\bm{w}_k]}_{\bm{0}}
+  = \bm{\Phi}_k \xhat_k^+ + \bm{u}_k.
+  \label{eq:nominal-state-prop}
+\end{equation}
+这正是名义预测方程中将未知随机噪声置零的严格概率论依据。当系统无已知外部控制或惯性输入时，退化为 $\bm{u}_k = \bm{0}$ 的自治运动模型（如后文一维位置-速度例题）；而在第~\ref{ch:fastlivo}~章的 FAST-LIVO 系统中，高频 IMU 读数即承担式~\eqref{eq:kf-def-motion}~中驱动输入的角色，其自身测量噪声则归入过程噪声 $\bm{w}_k$。
 
 定义估计误差 $\dx_k \triangleq \bm{x}_k - \xhat_k^+$ 与 $\dx_{k+1} \triangleq \bm{x}_{k+1} - \xhat_{k+1}^-$。在无偏估计条件下，真实状态的期望即为估计均值 $\E[\bm{x}] = \xhat$，故状态协方差严格等于误差协方差：
 \begin{equation}
@@ -373,15 +449,14 @@
   \centering
   \caption{状态估计中常见先验传播范式对比}
   \label{tab:prior-paradigms}
-  \small
-  \begin{tabular}{@{}p{0.18\linewidth}p{0.27\linewidth}p{0.25\linewidth}p{0.22\linewidth}@{}}
+  \begin{tabular}{@{}L{0.23\linewidth}L{0.27\linewidth}L{0.21\linewidth}L{0.21\linewidth}@{}}
     \toprule
     传播范式 & 先验构造方式 & 核心优势 & 主要局限 \\
     \midrule
-    误差状态线性传播（FAST-LIVO） & IMU 积分名义状态，由 $\bm{\Phi}_k\bm{P}_k^+\bm{\Phi}_k\T+\bm{Q}_{d,k}$ 递推误差协方差 & 切空间无奇异、零点线性化精度高、单步计算极快 & 仅保留单步马尔可夫历史，无法回溯重线性化 \\
-    无迹 / 粒子滤波（UKF / PF） & 抽取 Sigma 点或随机粒子经非线性模型传播后重算均值与方差 & 免推导解析雅可比，强非线性适应性好 & 高维（如 18 维）状态空间计算开销显著增大 \\
-    IMU 预积分（VINS / LIO-SAM） & 将两关键帧间 IMU 读数压缩为与起点无关的相对运动因子 & 适配滑窗图优化，迭代修改位姿时无需重复积分 & 后端联合优化复杂度高于单步递推滤波 \\
-    纯运动学外推（恒速 / 轮速） & 以相邻历史帧位姿差作匀速外推或依赖轮速计积分 & 无 IMU 依赖，实现轻量 & 剧烈机动或打滑时先验失真严重 \\
+    误差状态线性传播\newline（FAST-LIVO） & IMU 积分均值，按式~\eqref{eq:cov-prop}~递推协方差 & 切空间无奇异，单步极快 & 仅单步马尔可夫，难回溯 \\
+    无迹 / 粒子滤波\newline（UKF / PF） & 采样点经非线性模型传播重算统计量 & 免解析雅可比，强非线性好 & 高维状态空间算力开销大 \\
+    IMU 预积分\newline（VINS / LIO-SAM） & 帧间 IMU 压缩为相对运动约束因子 & 适配滑窗优化，免重复积分 & 后端优化耗时高于滤波 \\
+    纯运动学外推\newline（恒速 / 轮速） & 相邻历史位姿外推或轮速计积分 & 无 IMU 依赖，实现轻量 & 剧烈机动或打滑易失真 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -469,7 +544,7 @@
   \]
   从 $\hat{x}^{(0)} = 1.40$ 出发逐轮迭代，计算过程汇总如下表所示：
   \begin{center}
-    \small
+    \tabstyle
     \begin{tabular}{@{}cccccc@{}}
       \toprule
       轮次 $\kappa$ & 当前点 $\hat{x}^{(\kappa)}$ & $h(\hat{x}^{(\kappa)})$ & $H^{(\kappa)}$ & 步长 $\Delta x^{(\kappa)}$ & 更新后 $\hat{x}^{(\kappa+1)}$ \\
@@ -481,8 +556,16 @@
       \bottomrule
     \end{tabular}
   \end{center}
-  可见，普通 EKF 仅执行 $\kappa=0$ 一轮，因起点斜率偏缓而严重过冲至 $5.36$；IEKF 在 $\kappa=1$ 处因残差翻负迅速拉回，三轮即收敛至真实 MAP 最优解 $\hat{x}^+ = 3.92$，最终后验方差 $P^+ \approx (0.333 + 4\times 1.568^2)^{-1} \approx 0.098$。
+  可见，普通 EKF 仅执行 $\kappa=0$ 一轮，因起点斜率偏缓而严重过冲至 $5.36$；IEKF 在 $\kappa=1$ 处因残差翻负迅速拉回，三轮即收敛至真实 MAP 最优解 $\hat{x}^+ = 3.92$（几何收敛轨迹见图~\ref{fig:ekf-vs-iekf}），最终后验方差 $P^+ \approx (0.333 + 4\times 1.568^2)^{-1} \approx 0.098$。
 \end{solution}
+
+\newpage
+\begin{figure}[!htbp]
+  \centering
+  \input{figures/tikz/fig07-ekf-vs-iekf.tex}
+  \caption{非线性量测 $h(x)=0.2x^2$ 下 EKF 单步线性化过冲与 IEKF 逐轮重线性化收敛的几何对比（对应例题 1.3 精确参数）。}
+  \label{fig:ekf-vs-iekf}
+\end{figure}
 
 % ============================================================================
 \section{本章习题}
