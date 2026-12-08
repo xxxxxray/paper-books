@@ -355,12 +355,18 @@
 \end{equation}
 这正是名义预测方程中将未知随机噪声置零的严格概率论依据。当系统无已知外部控制或惯性输入时，退化为 $\bm{u}_k = \bm{0}$ 的自治运动模型（如后文一维位置-速度例题）；而在第~\ref{ch:fastlivo}~章的 FAST-LIVO 系统中，高频 IMU 读数即承担式~\eqref{eq:kf-def-motion}~中驱动输入的角色，其自身测量噪声则归入过程噪声 $\bm{w}_k$。
 
-定义估计误差 $\dx_k \triangleq \bm{x}_k - \xhat_k^+$ 与 $\dx_{k+1} \triangleq \bm{x}_{k+1} - \xhat_{k+1}^-$。在无偏估计条件下，真实状态的期望即为估计均值 $\E[\bm{x}] = \xhat$，故状态协方差严格等于误差协方差：
+为由上一时刻后验协方差 $\bm{P}_k^+$ 推导出当前时刻先验协方差 $\bm{P}_{k+1}^-$，分别定义\textbf{$k$ 时刻后验估计误差}与\textbf{$k+1$ 时刻先验估计误差}：
+\[
+  \dx_k \triangleq \bm{x}_k - \xhat_k^+, \qquad
+  \dx_{k+1} \triangleq \bm{x}_{k+1} - \xhat_{k+1}^-.
+\]
+在无偏估计与高斯分布条件下，后验估计 $\xhat_k^+$ 即为 $k$ 时刻后验分布的条件均值 $\E[\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1}]$，先验估计 $\xhat_{k+1}^-$ 即为 $k+1$ 时刻先验分布的条件均值 $\E[\bm{x}_{k+1} \mid \bm{z}_{1:k}, \bm{u}_{0:k}]$。由此，两个时刻的状态协方差分别严格等于对应估计误差的协方差：
 \begin{equation}
-  \Cov(\bm{x}) = \E\!\big[(\bm{x} - \E[\bm{x}])(\bm{x} - \E[\bm{x}])\T\big]
-               = \E\!\big[\dx\,\dx\T\big] = \Cov(\dx) = \bm{P}.
+  \bm{P}_k^+ = \Cov(\dx_k) = \E\!\big[\dx_k\,\dx_k\T\big], \qquad
+  \bm{P}_{k+1}^- = \Cov(\dx_{k+1}) = \E\!\big[\dx_{k+1}\,\dx_{k+1}\T\big].
+  \label{eq:state-err-cov}
 \end{equation}
-因此，为定量求解先验协方差 $\bm{P}_{k+1}^-$，将式~\eqref{eq:true-state-prop}~与~\eqref{eq:nominal-state-prop}~相减以消去确定性输入 $\bm{u}_k$，自然得到\textbf{离散时间线性误差状态转移方程}：
+式~\eqref{eq:state-err-cov}~将预测步的起点（已知 $\bm{P}_k^+$）与终点（待求 $\bm{P}_{k+1}^-$）均转化为误差协方差。因此，将式~\eqref{eq:true-state-prop}~与~\eqref{eq:nominal-state-prop}~相减以消去确定性输入 $\bm{u}_k$，自然得到\textbf{离散时间线性误差状态转移方程}：
 \begin{equation}
   \dx_{k+1} = \bm{\Phi}_k \dx_k + \bm{G}_k \bm{w}_k.
   \label{eq:linear-prop}
