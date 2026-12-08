@@ -62,7 +62,7 @@
    - 非按真实数值比例绘制的概念图，必须在 `\caption{}` 末尾注明「（示意图，未按实际比例绘制）」。
 4. **教案卡片图标与防浮动穿插硬约束**
    - 禁用 Emoji 与卡通图标；卡片标题栏采用极简几何矢量符号（`■` 论文锚点、`◇` 基础补课、`●` 现实理解、`▲` 抽象理解、`»` 算法流程）配合高对比度深色边框。
-   - **严禁浮动体穿插进教学模块框内部**：`preamble/custom-boxes.tex` 中所有教学模块框（`paperbox`、`prereq`、`intuition`、`abstraction`、`algobox`、`notebox`）默认禁用 `breakable`，以完整原子卡片呈现，彻底防止跨页断框时被 `figure`/`table` 浮动体插入中间（同时避免断框孤行）。若未来确有超长内容必须跨页，须先在其前插入 `\FloatBarrier` 清空已挂起浮动体，并在编译后逐页视觉核验无穿插。
+   - **严禁浮动体穿插进教学模块框内部（兼顾页底留白平衡）**：`preamble/custom-boxes.tex` 中所有教学模块框（`paperbox`、`prereq`、`intuition`、`abstraction`、`algobox`、`notebox`）默认禁用 `breakable`，以完整原子卡片呈现，防止跨页断框时被 `figure`/`table` 浮动体插入中间及出现断框孤行。若某张较长卡片（通常超过版芯 35% 高度）导致上一页底部出现超过 30% 的明显空白，允许对该框局部显式开启 `breakable`，但必须在其前插入 `\FloatBarrier` 清空已挂起浮动体，并在编译后逐页视觉核验无穿插。
 
 ---
 
