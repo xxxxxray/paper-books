@@ -97,7 +97,7 @@ def render_html(books, repo_url=""):
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>paper-books · 论文精读讲义书架</title>
+  <title>PAPER-BOOKS · 论文精读讲义书架</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -300,7 +300,7 @@ def render_html(books, repo_url=""):
     <header>
       <div class="brand">
         <div class="brand-row">
-          <h1>paper-books</h1>
+          <h1>PAPER-BOOKS</h1>
           <svg class="brand-mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true">
             <polygon points="14,2 25,8.5 25,19.5 14,26 3,19.5 3,8.5" />
             <polyline points="3,8.5 14,14.5 25,8.5" />

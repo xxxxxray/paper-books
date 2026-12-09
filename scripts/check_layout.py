@@ -167,7 +167,7 @@ def main():
         links.append(f"[源码分支 ↗]({server}/{repo}/tree/{args.branch})")
 
     md = [
-        f"## paper-books · 构建与排版检查",
+        "## PAPER-BOOKS · 构建与排版检查",
         "",
         badges_line,
         "",

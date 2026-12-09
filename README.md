@@ -1,4 +1,4 @@
-# paper-books
+# PAPER-BOOKS
 
 基于 ElegantBook + XeLaTeX 的跨论文精读讲义模板与知识库。采用 **`main` 纯净模板 + `paper/<name>` 独立分支 + `git worktree` 多目录并行** 模式，将任意前沿论文的数学底座、逐步推导、工程直觉与自测习题整理为可复现编译的黑白灰学术讲义。
 
