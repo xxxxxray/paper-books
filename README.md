@@ -7,20 +7,20 @@
 - **`main`（本分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、`WRITING_SPEC.md` 与最小可编译示例（`chapters/ch01-demo.tex`）。
 - **`paper/<name>`**：各篇论文的独立精读分支（例如 `paper/fast-livo`）。
 
-### 开启一篇新论文（推荐用 `git worktree`）
+### 开启一篇新论文（Bare + Worktree 工作流）
 
-在任一工作目录中，直接基于 `main` 检出独立文件夹与新分支，无需来回切换分支：
+在 `paper-books` 根目录下直接基于 `main` 创建与分支同名的 worktree 文件夹，无需来回切换分支：
 
 ```powershell
-# 例如新建一篇 3DGS 论文精读工作区
-git worktree add ../paper-books-3dgs -b paper/3dgs main
+# 在 paper-books 根目录执行，例如新建一篇 3DGS 论文精读工作区
+git worktree add paper/3dgs -b paper/3dgs main
 ```
 
 查看当前所有工作区与清理已完成的工作区：
 
 ```powershell
 git worktree list
-git worktree remove ../paper-books-3dgs
+git worktree remove paper/3dgs
 ```
 
 > 后续如果在 `main` 分支优化了卡片样式、脚本或排版规范，各论文分支可通过 `git merge main` 或 `git cherry-pick` 同步模板升级。
