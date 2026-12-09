@@ -1,4 +1,4 @@
-name: Build LaTeX PDF
+name: Build LaTeX PDF (Linux & Windows)
 
 on:
   push:
@@ -10,12 +10,14 @@ on:
       - 'figures/**'
       - 'preamble/**'
       - 'build.sh'
+      - 'build.ps1'
       - '.github/workflows/build.yml'
   pull_request:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-linux:
+    name: Build on Linux
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,7 +26,7 @@ jobs:
       - name: Prepare artifact name
         run: |
           SAFE_REF="${GITHUB_REF_NAME//\//-}"
-          echo "ARTIFACT_NAME=main-pdf-${SAFE_REF}" >> "$GITHUB_ENV"
+          echo "ARTIFACT_NAME=main-pdf-linux-${SAFE_REF}" >> "$GITHUB_ENV"
 
       - name: Compile main.pdf via TeX Live container
         run: |
@@ -34,7 +36,63 @@ jobs:
             texlive/texlive:latest \
             ./build.sh
 
-      - name: Upload compiled PDF
+      - name: Upload Linux PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: main.pdf
+          if-no-files-found: error
+
+  build-windows:
+    name: Build on Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install TeX Live (cached)
+        uses: zauguin/install-texlive@v4
+        with:
+          packages: |
+            scheme-medium
+            collection-xetex
+            collection-langchinese
+            collection-bibtexextra
+            collection-fontsrecommended
+            collection-latexextra
+            collection-pictures
+            collection-mathscience
+            biber
+            fandol
+            newtx
+            adforn
+            manfnt
+            bbding
+            esint
+
+      - name: Prepare artifact name & CJK font fallback on English runner
+        shell: powershell
+        run: |
+          $safeRef = $env:GITHUB_REF_NAME -replace '/', '-'
+          "ARTIFACT_NAME=main-pdf-windows-$safeRef" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          # 英文版 Windows Server Runner 缺少中易楷体/仿宋时，自动回退到 TeX Live 自带的 Fandol 字体集
+          $hasKai = Test-Path "C:\Windows\Fonts\simkai.ttf"
+          $hasFang = Test-Path "C:\Windows\Fonts\simfang.ttf"
+          if (-not ($hasKai -and $hasFang)) {
+            Write-Host "Chinese Windows fonts not found; enabling Fandol fontset for CI..."
+            @(
+              "\ExplSyntaxOn"
+              "\keys_set:nn { ctex / option } { fontset = fandol }"
+              "\ExplSyntaxOff"
+            ) | Set-Content -Path "ctexopts.cfg" -Encoding ascii
+          }
+
+      - name: Compile main.pdf via build.ps1
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Upload Windows PDF
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_NAME }}
