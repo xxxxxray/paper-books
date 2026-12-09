@@ -366,6 +366,11 @@
   \bm{P}_{k+1}^- = \Cov(\dx_{k+1}) = \E\!\big[\dx_{k+1}\,\dx_{k+1}\T\big].
   \label{eq:state-err-cov}
 \end{equation}
+
+\begin{notebox}[随机变量与确定常数的区分]
+  在给定历史观测与输入的贝叶斯视角下，未知真实状态 $\bm{x}_k, \bm{x}_{k+1}$ 才是\textbf{随机变量}，而已算出的先验与后验估计 $\xhat_k^+, \xhat_{k+1}^-$ 均为\textbf{已知确定常数}（先验与后验并非两个新变量，而是对同一状态在不同信息阶段的条件概率分布）。由于随机变量减去常数不改变协方差（$\Cov(\bm{X}-\bm{c})=\Cov(\bm{X})$），故式~\eqref{eq:state-err-cov}~严格成立。
+\end{notebox}
+
 式~\eqref{eq:state-err-cov}~将预测步的起点（已知 $\bm{P}_k^+$）与终点（待求 $\bm{P}_{k+1}^-$）均转化为误差协方差。因此，将式~\eqref{eq:true-state-prop}~与~\eqref{eq:nominal-state-prop}~相减以消去确定性输入 $\bm{u}_k$，自然得到\textbf{离散时间线性误差状态转移方程}：
 \begin{equation}
   \dx_{k+1} = \bm{\Phi}_k \dx_k + \bm{G}_k \bm{w}_k.
