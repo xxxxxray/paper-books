@@ -3,6 +3,7 @@
 *.bbl
 *.bcf
 *.blg
+*.dvi
 *.fdb_latexmk
 *.fls
 *.idx
@@ -10,21 +11,42 @@
 *.ind
 *.lof
 *.log
+*.lol
 *.lot
 *.nav
 *.out
+*.pdfsync
+*.ps
 *.run.xml
 *.snm
 *.synctex.gz
+*.synctex(busy)
+*.thm
 *.toc
 *.vrb
 *.xdv
+*-blx.bib
+_minted-*/
 
-# 编译输出 PDF（保留 figures/plots/ 下的矢量插图 PDF）
+# 编译输出与预览 PDF（保留 figures/plots/ 下的矢量插图 PDF）
 /main.pdf
+preview.*
 
-# 系统与编辑器临时文件
+# 本地原始论文与大体积参考资料（避免二进制污染仓库历史）
+refs/
+papers/*.pdf
+
+# Python 绘图脚本缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 编辑器与系统临时文件
 .DS_Store
 Thumbs.db
 *.swp
 *~
+.vscode/
+.idea/
+*.code-workspace
