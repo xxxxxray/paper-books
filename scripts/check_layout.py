@@ -17,6 +17,7 @@ import os
 import py_compile
 import re
 import sys
+from urllib.parse import quote
 
 
 def check_log(log_path, overfull_threshold=5.0):
@@ -130,7 +131,7 @@ def main():
     parser.add_argument("--branch", default=os.environ.get("GITHUB_REF_NAME", "local"))
     parser.add_argument("--overfull-pt", type=float, default=5.0)
     parser.add_argument("--blank-pct", type=int, default=20)
-    parser.add_argument("--summary-file", default="")
+    parser.add_argument("--summary-file", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))
     args = parser.parse_args()
 
     unresolved, overfulls, _ = check_log(args.log, args.overfull_pt)
@@ -138,24 +139,49 @@ def main():
     py_errors = check_python_scripts("scripts")
     total_pages, high_blank = analyze_pdf(args.pdf, args.blank_pct)
 
-    overall = "失败" if (unresolved or py_errors) else ("告警" if (overfulls or spec_warnings) else "通过")
-    pages_str = f"{total_pages} 页" if total_pages is not None else "未统计"
+    def badge(label, value, color="111111"):
+        l = quote(str(label).replace("-", "--").replace("_", "__"))
+        v = quote(str(value).replace("-", "--").replace("_", "__"))
+        return f"![{label}: {value}](https://img.shields.io/badge/{l}-{v}-{color}?style=flat-square&labelColor=f3f4f6)"
+
+    is_fail = bool(unresolved or py_errors)
+    is_warn = bool(overfulls or spec_warnings)
+    overall_en = "FAIL" if is_fail else ("WARN" if is_warn else "PASS")
+    overall_color = "b91c1c" if is_fail else ("b45309" if is_warn else "111111")
+    pages_val = f"{total_pages}" if total_pages is not None else "N/A"
+
+    badges_line = " ".join([
+        badge("Build", overall_en, overall_color),
+        badge("Branch", args.branch, "374151"),
+        badge("Pages", pages_val, "525252"),
+        badge("Overfull", len(overfulls), "b45309" if overfulls else "111111"),
+        badge("Spec", "WARN" if spec_warnings else "PASS", "b45309" if spec_warnings else "111111"),
+    ])
+
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    links = []
+    if "/" in repo:
+        owner, repo_name = repo.split("/", 1)
+        links.append(f"[在线书架 ↗](https://{owner.lower()}.github.io/{repo_name}/)")
+        links.append(f"[源码分支 ↗]({server}/{repo}/tree/{args.branch})")
 
     md = [
-        f"## 编译与排版检查报告：`{args.branch}`",
+        f"## paper-books · 构建与排版检查",
         "",
-        f"状态：**{overall}** | 页数：**{pages_str}** | "
-        f"未解析引用：**{len(unresolved)}** | "
-        f"行宽溢出（>= {args.overfull_pt:.0f}pt）：**{len(overfulls)}**",
+        badges_line,
         "",
-        "| 检查项 | 状态 | 统计 |",
-        "| :--- | :---: | :--- |",
-        f"| 未解析交叉引用 / 参考文献 | {'通过' if not unresolved else '失败'} | {len(unresolved)} 处 |",
-        f"| 行宽溢出（`Overfull \\hbox >= {args.overfull_pt:.0f}pt`） | {'通过' if not overfulls else '告警'} | {len(overfulls)} 处 |",
-        f"| `WRITING_SPEC.md` 规范静态检查 | {'通过' if not spec_warnings else '告警'} | {len(spec_warnings)} 条 |",
-        f"| Python 脚本语法（`scripts/*.py`） | {'通过' if not py_errors else '失败'} | {len(py_errors)} 个错误 |",
+        "| 检查项 | 阈值 / 规则 | 状态 | 结果 |",
+        "| :--- | :--- | :---: | :---: |",
+        f"| 交叉引用与参考文献 | 零未解析引用 | `{'PASS' if not unresolved else 'FAIL'}` | `{len(unresolved)}` |",
+        f"| 行宽溢出（Overfull） | `< {args.overfull_pt:.0f}pt` | `{'PASS' if not overfulls else 'WARN'}` | `{len(overfulls)}` |",
+        f"| 排版规范静态扫描 | `WRITING_SPEC.md` | `{'PASS' if not spec_warnings else 'WARN'}` | `{len(spec_warnings)}` |",
+        f"| 辅助脚本语法检查 | `scripts/*.py` | `{'PASS' if not py_errors else 'FAIL'}` | `{len(py_errors)}` |",
         "",
     ]
+    if links:
+        md.append(" · ".join(links))
+        md.append("")
 
     if unresolved:
         md.append("<details open>")
