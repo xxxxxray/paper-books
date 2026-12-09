@@ -7,6 +7,21 @@ on:
 # 各 paper/* 分支仅通过薄壳 build.yml 调用本工作流，无需重复维护 CI。
 
 jobs:
+  secret-scan:
+    name: Secret Scan (TruffleHog OSS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for verified secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
+
   build-linux:
     name: Build & Audit (Linux)
     runs-on: ubuntu-latest
