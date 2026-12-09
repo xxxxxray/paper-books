@@ -1,4 +1,4 @@
-# paper-books
+# PAPER-BOOKS
 
 基于 ElegantBook + XeLaTeX 的论文精读讲义仓库。采用**一论文一分支**模式，将前沿论文的数学底座、逐步推导、工程直觉与自测习题整理为可复现编译的中文讲义。
 
