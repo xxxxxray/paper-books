@@ -38,9 +38,19 @@ git worktree remove paper/3dgs
 ├── LEARNING_MAP.md        # L0–L5 知识依赖图与掌握度追踪表
 ├── preamble/              # 自定义原子浮动卡片、通用数学宏、三线表与 TikZ 样式
 ├── chapters/              # 各章正文 .tex 源文件（默认附 ch01-demo.tex 最小示例）
-├── figures/               # TikZ 矢量源码（figures/tikz/）与数值曲线图（figures/plots/）
-├── scripts/               # Python 数值仿真与绘图脚本
+├── figures/               # TikZ 矢量图（tikz/）、Python 曲线图（plots/）与精选论文原图（paper/）
+├── scripts/               # 论文原图提取脚本（extract_paper_images.py）与数值绘图脚本
 └── figure/                # 封面与徽标静态资源
+```
+
+## 提取论文原图
+
+开启新论文分支后，可一键从 arXiv 源码、公开 PDF URL 或本地 PDF 提取高清候选原图（单页矢量 `.pdf` 原样保留），并自动生成带 `\paperfig` 代码片段的索引 `figures/paper/index.md`：
+
+```powershell
+python scripts/extract_paper_images.py 2203.00893
+# 或传入本地 PDF：
+python scripts/extract_paper_images.py path/to/paper.pdf
 ```
 
 ## 本地编译

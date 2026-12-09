@@ -70,8 +70,8 @@
   在高斯独立噪声假设下，最小化马氏距离平方和~\eqref{eq:demo-normal-2}~与最大化似然函数 $p(\bm{z}\mid\bm{x})$ 严格等价，这构成了从概率滤波到非线性图优化的统一数学桥梁。
 \end{abstraction}
 
-\begin{notebox}[多行公式局部防断页提示]
-  导言区已全局启用 \texttt{\textbackslash allowdisplaybreaks[2]}；若某两行紧密变形不希望跨页断开，只需在行尾使用 \texttt{\textbackslash\textbackslash*} 局部锁定即可。
+\begin{notebox}[多行公式断页与论文原图嵌入提示]
+  导言区已全局启用 \texttt{\textbackslash allowdisplaybreaks[2]}，局部禁断使用 \texttt{\textbackslash\textbackslash*}。若需引入原论文实验或退化对比图，先运行 \texttt{python scripts/extract\_paper\_images.py <arXiv/PDF>} 提取至 \texttt{figures/paper/}，再通过 \texttt{\textbackslash paperfig[0.85\textbackslash linewidth]\{figures/paper/...\}} 统一加框嵌入，并配三步读图解读。
 \end{notebox}
 
 \begin{algobox}{示例迭代求解步骤}
