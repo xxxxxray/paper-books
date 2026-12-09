@@ -199,6 +199,7 @@ jobs:
             --branch "$GITHUB_REF_NAME" \
             --pdf main.pdf \
             --tex main.tex \
+            --learning-map LEARNING_MAP.md \
             --commit "$GITHUB_SHA" \
             --repo-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
 
