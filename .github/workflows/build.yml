@@ -109,8 +109,10 @@ jobs:
             bbding
             esint
 
+      # 统一用 pwsh（PowerShell 7）：默认按 UTF-8 读取脚本，避免 Windows PowerShell 5.1
+      # 把无 BOM 的 UTF-8 中文按 ANSI 解码导致乱码/语法错误
       - name: Prepare artifact name & CJK font fallback on English runner
-        shell: powershell
+        shell: pwsh
         run: |
           $safeRef = $env:GITHUB_REF_NAME -replace '/', '-'
           "ARTIFACT_NAME=main-pdf-windows-$safeRef" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -128,11 +130,11 @@ jobs:
           }
 
       - name: Compile main.pdf via build.ps1
-        shell: powershell
+        shell: pwsh
         run: .\build.ps1
 
       - name: Check unresolved references / citations
-        shell: powershell
+        shell: pwsh
         run: |
           $hits = Select-String -Path main.log -Pattern 'undefined references','Citation .* undefined','Rerun to get','Please \(re\)run Biber'
           if ($hits) {
