@@ -123,7 +123,7 @@
 
 VIO 子系统复用由激光点云建立的三维几何结构，避免视觉深度初始化与特征匹配开销：
 \begin{enumerate}
-  \item 在当前相机视野内筛选稀疏三维地图点 $\bm{q}_{W,i}$，每个地图点附着其在历史参考帧中截取的灰度图像块 $\bm{I}_{\mathrm{ref}}(\bm{q}_{W,i})$。
+  \item 在当前相机视野内筛选稀疏三维地图点 $\bm{q}_{W,i}$，每个点附着其在历史参考帧截取的灰度图像块 $\bm{I}_{\mathrm{ref}}(\bm{q}_{W,i})$。
   \item 已知相机-IMU 外参 $(\Rot{C}{I}, \Pos{C}{I})$ 与相机投影模型 $\pi(\cdot)$，将 $\bm{q}_{W,i}$ 投影至当前图像帧 $\bm{I}_k$ 的像素坐标：
   \begin{equation}
     \bm{u}_i = \pi\!\Big(\Rot{C}{I}\big(\bm{R}\T(\bm{q}_{W,i} - \bm{p})\big) + \Pos{C}{I}\Big).

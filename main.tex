@@ -28,6 +28,18 @@
 \usepackage{multirow}
 \usepackage{etoolbox}
 \usepackage{placeins}
+
+% 浮动体参数：允许图表占更多版面、减少“整页浮动体”和大块留白
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+% 允许长多行公式（align 等）在必要时温和跨页，避免页底大块留白
+\allowdisplaybreaks[2]
 \input{preamble/tikz-styles.tex}
 \input{preamble/table-styles.tex}
 \input{preamble/custom-boxes.tex}

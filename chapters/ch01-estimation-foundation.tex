@@ -324,13 +324,6 @@
 \]
 具体而言，上一时刻的后验并非直接等同于当前先验，而是经系统运动模型向前推演 $\Delta t$ 后，形成尚未引入 $k+1$ 时刻量测前的先验分布。在高频内部输入（如 IMU）与低频外部量测（如 LiDAR/相机）并存的多速率异步系统中，两帧量测之间可连续执行多次预测步，使状态不确定度呈现“逐拍膨胀、量测到达时阶跃收缩”的典型锯齿演化特征（见图~\ref{fig:multirate-sawtooth}）。由于传感器与处理器均按离散周期采样，连续时间运动微分方程在相邻采样时刻间积分后即化为离散状态递推方程（连续 IMU 方程到离散转移矩阵的推导见第~\ref{ch:fastlivo}~章）。
 
-\begin{figure}[htbp]
-  \centering
-  \input{figures/tikz/fig06-multirate-sawtooth.tex}
-  \caption{多速率异步卡尔曼滤波中估计标准差 $\sigma(t)$ 的锯齿演化（一维数值仿真：$P_0^+=0.16$，每步预测增广方差 $Q_d=0.12$，每 $M=5$ 步接入一次量测 $V=0.20$）。}
-  \label{fig:multirate-sawtooth}
-\end{figure}
-
 \begin{prereq}[预测步的概率论依据：全概率公式与高斯封闭性]
   在一般贝叶斯滤波框架下，预测步并非随意的代数外推，而是与更新步的贝叶斯定理式~\eqref{eq:bayes-rule}~严格对偶的\textbf{全概率公式（Chapman--Kolmogorov 方程）}：已知上一时刻后验分布 $p(\bm{x}_k \mid \bm{z}_{1:k}, \bm{u}_{0:k-1})$ 与满足马尔可夫性的状态转移密度 $p(\bm{x}_{k+1} \mid \bm{x}_k, \bm{u}_k)$，对全部可能的上一刻状态 $\bm{x}_k$ 积分加权，即可严格定义当前先验分布：
   \begin{equation}
@@ -340,6 +333,13 @@
   \end{equation}
   在一般非线性或非高斯系统中，式~\eqref{eq:chapman-kolmogorov}~不存在解析闭式解，需借助表~\ref{tab:prior-paradigms}~中的采样点或随机粒子进行数值近似。而在\textbf{线性高斯系统}中，独立高斯随机向量的线性组合仍严格服从高斯分布，且多元高斯分布由其均值与协方差唯一确定；因此无需显式求解高维密度积分~\eqref{eq:chapman-kolmogorov}，只需对线性状态转移方程直接求取条件期望（先验均值）与条件协方差（先验协方差），即可完整确定先验分布 $p(\bm{x}_{k+1} \mid \bm{z}_{1:k}, \bm{u}_{0:k}) = \N(\xhat_{k+1}^-, \bm{P}_{k+1}^-)$。
 \end{prereq}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig06-multirate-sawtooth.tex}
+  \caption{多速率异步卡尔曼滤波中估计标准差 $\sigma(t)$ 的锯齿演化（一维数值仿真：$P_0^+=0.16$，每步预测增广方差 $Q_d=0.12$，每 $M=5$ 步接入一次量测 $V=0.20$）。}
+  \label{fig:multirate-sawtooth}
+\end{figure}
 
 基于上述高斯封闭性，线性高斯系统的预测步归结为两项分工明确的计算：\textbf{均值传播}（$\xhat_k^+ \to \xhat_{k+1}^-$）与\textbf{协方差传播}（$\bm{P}_k^+ \to \bm{P}_{k+1}^-$）。考虑线性离散时间状态转移方程：
 \begin{equation}
