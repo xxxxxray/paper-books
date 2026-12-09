@@ -1,4 +1,4 @@
-name: Build LaTeX PDF (Linux & Windows)
+name: Build LaTeX PDF & Bookshelf
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - 'figure/**'
       - 'figures/**'
       - 'preamble/**'
+      - 'scripts/**'
       - 'build.sh'
       - 'build.ps1'
       - '.github/workflows/build.yml'
@@ -20,24 +21,24 @@ on:
       - 'figure/**'
       - 'figures/**'
       - 'preamble/**'
+      - 'scripts/**'
       - 'build.sh'
       - 'build.ps1'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
-# 只读权限即可完成编译与上传 artifact
+# 默认最小只读权限；仅 publish-pages 单独申请 contents: write
 permissions:
   contents: read
 
-# 按“分支名”分组：同一分支的 push 与 pull_request 事件共用一组，
-# 后触发的会取消先触发的，避免同一提交跑两遍（4 个 job）；连续推送时也只保留最新一次
+# 按“分支名”分组：同一分支的连续推送只保留最新一次
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   build-linux:
-    name: Build on Linux
+    name: Build & Audit (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -57,12 +58,10 @@ jobs:
             texlive/texlive:latest \
             ./build.sh
 
-      - name: Check unresolved references / citations
+      - name: Layout audit & Job Summary report
         run: |
-          if grep -nE "undefined references|Citation .* undefined|Rerun to get|Please \(re\)run Biber" main.log; then
-            echo "::error::main.log 中存在未解析的引用/文献或未收敛的交叉引用"
-            exit 1
-          fi
+          python3 -m pip install --quiet pymupdf
+          python3 scripts/check_layout.py --log main.log --pdf main.pdf --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
       - name: Upload Linux PDF
         uses: actions/upload-artifact@v4
@@ -81,8 +80,15 @@ jobs:
             main.blg
           if-no-files-found: ignore
 
+  # 双平台提速策略：paper/* 日常 push 仅跑快的 Linux；
+  # 在 main 模板变动、PR、打标签或手动触发时再跑 Windows 兼容验证
   build-windows:
-    name: Build on Windows
+    name: Build & Verify (Windows)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -109,15 +115,12 @@ jobs:
             bbding
             esint
 
-      # 统一用 pwsh（PowerShell 7）：默认按 UTF-8 读取脚本，避免 Windows PowerShell 5.1
-      # 把无 BOM 的 UTF-8 中文按 ANSI 解码导致乱码/语法错误
       - name: Prepare artifact name & CJK font fallback on English runner
         shell: pwsh
         run: |
           $safeRef = $env:GITHUB_REF_NAME -replace '/', '-'
           "ARTIFACT_NAME=main-pdf-windows-$safeRef" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-          # 英文版 Windows Server Runner 缺少中易楷体/仿宋时，自动回退到 TeX Live 自带的 Fandol 字体集
           $hasKai = Test-Path "C:\Windows\Fonts\simkai.ttf"
           $hasFang = Test-Path "C:\Windows\Fonts\simfang.ttf"
           if (-not ($hasKai -and $hasFang)) {
@@ -133,15 +136,9 @@ jobs:
         shell: pwsh
         run: .\build.ps1
 
-      - name: Check unresolved references / citations
+      - name: Layout audit (Windows)
         shell: pwsh
-        run: |
-          $hits = Select-String -Path main.log -Pattern 'undefined references','Citation .* undefined','Rerun to get','Please \(re\)run Biber'
-          if ($hits) {
-            $hits | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line)" }
-            Write-Host "::error::main.log 中存在未解析的引用/文献或未收敛的交叉引用"
-            exit 1
-          }
+        run: python scripts/check_layout.py --log main.log --pdf main.pdf --branch "$($env:GITHUB_HEAD_REF ? $env:GITHUB_HEAD_REF : $env:GITHUB_REF_NAME)"
 
       - name: Upload Windows PDF
         uses: actions/upload-artifact@v4
@@ -159,3 +156,63 @@ jobs:
             main.log
             main.blg
           if-no-files-found: ignore
+
+  # 自动增量更新 GitHub Pages 个人论文精读书架（仅 paper/* 分支触发，同一论文覆盖更新，不同论文自动保留）
+  publish-pages:
+    name: Update GitHub Pages Bookshelf
+    needs: build-linux
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/paper/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages-bookshelf-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v4
+
+      - name: Download compiled PDF
+        uses: actions/download-artifact@v4
+        with:
+          pattern: main-pdf-linux-*
+          merge-multiple: true
+
+      - name: Checkout or initialize gh-pages
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages:gh-pages
+            git worktree add _site gh-pages
+          else
+            mkdir -p _site
+            git -C _site init -b gh-pages
+          fi
+
+      - name: Update bookshelf metadata & index.html
+        run: |
+          python3 -m pip install --quiet pymupdf
+          SLUG="${GITHUB_REF_NAME#paper/}"
+          SLUG="${SLUG//\//-}"
+          python3 scripts/build_bookshelf.py \
+            --site-dir _site \
+            --slug "$SLUG" \
+            --branch "$GITHUB_REF_NAME" \
+            --pdf main.pdf \
+            --tex main.tex \
+            --commit "$GITHUB_SHA" \
+            --repo-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+
+      - name: Commit & push gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd _site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git commit -m "docs(pages): update ${GITHUB_REF_NAME} (${GITHUB_SHA::7})"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
