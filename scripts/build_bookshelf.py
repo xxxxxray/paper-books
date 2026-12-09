@@ -73,18 +73,12 @@ def render_cover_and_pages(pdf_path, cover_path):
         return None, False
 
 
-def render_html(books, repo_url="", github_profile=""):
+def render_html(books, repo_url=""):
     books_sorted = sorted(books, key=lambda x: x.get("updated_at", ""), reverse=True)
     books_json = json.dumps(books_sorted, ensure_ascii=False)
 
-    profile_url = github_profile
-    if not profile_url and repo_url:
-        m = re.match(r"^(https?://github\.com/[^/]+)", repo_url.strip())
-        if m:
-            profile_url = m.group(1)
-
     github_btn = (
-        f'<a class="gh-btn" href="{html.escape(profile_url)}" target="_blank" rel="noopener" aria-label="GitHub">'
+        f'<a class="gh-btn" href="{html.escape(repo_url)}" target="_blank" rel="noopener" aria-label="GitHub Repository">'
         '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">'
         '<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 '
         '0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 '
@@ -94,7 +88,7 @@ def render_html(books, repo_url="", github_profile=""):
         '3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 '
         '8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
         '<span>GitHub</span></a>'
-        if profile_url
+        if repo_url
         else ""
     )
 
