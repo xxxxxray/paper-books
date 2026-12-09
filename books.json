@@ -1,0 +1,20 @@
+[
+  {
+    "slug": "fast-livo",
+    "branch": "paper/fast-livo",
+    "group": "fast-livo",
+    "title": "多传感器融合与 SLAM 论文精读讲义",
+    "subtitle": "从数学底座、算法推导到工程直觉的系统教案",
+    "pdf": "pdfs/fast-livo.pdf",
+    "cover": "covers/fast-livo.png",
+    "pages": 23,
+    "size_kb": 3530.6,
+    "learning": {
+      "total": 30,
+      "mastered": 1,
+      "understood": 15
+    },
+    "commit": "9ce95b3",
+    "updated_at": "2026-12-09 20:11 CST"
+  }
+]
