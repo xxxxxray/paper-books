@@ -130,7 +130,7 @@ def main():
     parser.add_argument("--branch", default=os.environ.get("GITHUB_REF_NAME", "local"))
     parser.add_argument("--overfull-pt", type=float, default=5.0)
     parser.add_argument("--blank-pct", type=int, default=20)
-    parser.add_argument("--summary-file", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))
+    parser.add_argument("--summary-file", default="")
     args = parser.parse_args()
 
     unresolved, overfulls, _ = check_log(args.log, args.overfull_pt)
