@@ -64,5 +64,26 @@
     draw=black!65,
     line width=0.65pt,
     densely dashed
+  },
+  % 论文原图叠加中文讲解标注框（配合 TikZ overlay 使用）
+  callout/.style={
+    rectangle,
+    draw=black,
+    line width=0.7pt,
+    fill=white,
+    rounded corners=1pt,
+    inner sep=2.5pt,
+    font=\scriptsize,
+    align=left
   }
+}
+
+% 论文原图统一展示宏（克制浅灰细边框 + 自动留白，融入黑白灰学术版面）
+% 用法：\paperfig[0.85\linewidth]{figures/paper/xxx.pdf}
+\newcommand{\paperfig}[2][0.85\linewidth]{%
+  \begingroup
+    \setlength{\fboxsep}{2pt}%
+    \setlength{\fboxrule}{0.5pt}%
+    \fcolorbox{black!30}{white}{\includegraphics[width=#1]{#2}}%
+  \endgroup
 }

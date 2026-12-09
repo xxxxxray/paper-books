@@ -22,13 +22,35 @@
   \end{enumerate}
 \end{paperbox}
 
-图~\ref{fig:fastlivo-arch}~展示了 FAST-LIVO 的完整滤波闭环：高频 IMU 数据负责将上一时刻后验 $(\xhat_{k-1}^+, \bm{P}_{k-1}^+)$ 递推至当前量测时刻的先验 $(\xhat_k^-, \bm{P}_k^-)$；当激光扫描完成或图像帧到达时，系统分别构造几何残差或光度残差，送入同一 ESIKF 更新器求解后验状态，并增量更新局部地图。
+图~\ref{fig:fastlivo-arch}~以极简算子视角引入了 FAST-LIVO 的异步滤波闭环：高频 IMU 数据将上一时刻后验 $(\xhat_{k-1}^+, \bm{P}_{k-1}^+)$ 递推至当前量测时刻的先验 $(\xhat_k^-, \bm{P}_k^-)$；当激光扫描完成或图像帧到达时，系统分别构造几何残差或光度残差送入同一 ESIKF 更新器。在此抽象引入基础上，图~\ref{fig:paper-framework}~给出了原论文完整的系统工程框架图，可直接作为本章后续各节的全局索引：
+\begin{itemize}
+  \item \textbf{米色惯性支路（IMU）}：\emph{Forward Propagation}（前向递推）对应第~\ref{sec:imu-prop}~节式~\eqref{eq:imu-rot-prop}--\eqref{eq:imu-pos-prop}，它不仅向右输出 \emph{Prior estimation}（即本文先验 $(\xhat_k^-, \bm{P}_k^-)$），还分别向上支持激光帧内去畸变、向下提供视觉外点剔除的位姿先验；
+  \item \textbf{蓝色激光支路（LiDAR，10--100\,Hz）}：\emph{Backward Propagation}（反向传播去畸变，见第~\ref{sec:imu-prop}~节末）将单帧扫描统一至帧尾时刻，随后与右侧 \emph{ikdTree} 增量几何地图交互执行 \emph{Point-to-plane Residual Computation}（对应第~\ref{subsec:lio-res}~节式~\eqref{eq:lidar-res}）；
+  \item \textbf{红色视觉支路（Camera，10--50\,Hz）}：从右侧 \emph{Visual Global Map} 裁剪 \emph{Visual Submap} 投影至当前帧，经 \emph{Outlier Rejection}（对应图~\ref{fig:paper-outlier}）后执行 \emph{Sparse-Direct Visual Alignment}（对应第~\ref{subsec:vio-res}~节式~\eqref{eq:vis-res}）；
+  \item \textbf{绿色核心更新与地图回写}：\emph{State Estimation}（对应第~\ref{sec:esikf-update}~节式~\eqref{eq:fastlivo-map}~及帧级 ESIKF 算法）融合异步到达的激光或视觉量测，以 20--150\,Hz 输出里程计位姿，同时通过 \emph{Update new scan} 增量回写右侧红色虚框内的 \emph{Global Map}（同步维护 \emph{ikdTree} 与 \emph{Visual Global Map}）。
+\end{itemize}
 
 \begin{figure}[htbp]
   \centering
   \input{figures/tikz/fig03-fastlivo-arch.tex}
-  \caption{FAST-LIVO 异步紧耦合误差状态迭代卡尔曼滤波系统数据流。}
+  \caption{FAST-LIVO 异步紧耦合误差状态迭代卡尔曼滤波抽象数据流（原理引入示意图）。}
   \label{fig:fastlivo-arch}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.92\linewidth]{figures/paper/Framework_new.pdf}
+  \caption{FAST-LIVO 完整系统框架与模块数据交互总览（摘自原论文~\cite{zheng2022fastlivo}）。}
+  \label{fig:paper-framework}
+\end{figure}
+
+为直观验证多传感器互补的必要性，图~\ref{fig:paper-lidar-deg}~给出了典型单平面几何退化场景（香港大学李兆基会议中心外立面）下的实测对比。图中左侧为点云俯视图，右侧为正视图与白色运动轨迹（右下角为起终点放大图），自上而下依次为 (a)~FAST-LIVO、(b)~纯激光 FAST-LIO2 与 (c)~视觉里程计 SVO2.0。由图可直接观察到两类典型的单传感器失效现象：(b)~中 FAST-LIO2 的墙面字样出现严重水平重影、俯视建筑结构分裂且起终点轨迹明显错位；(c)~中 SVO2.0 俯视墙面发生整体弯曲发散。其数学根源在于大面积单平面仅提供沿法向量方向的约束，导致点到平面残差~\eqref{eq:lidar-res}~在墙面切向自由度上雅可比矩阵秩亏；而 (a)~中 FAST-LIVO 借助相机捕捉墙面文字与门框的高梯度纹理，以光度残差补齐切向可观性，最终重建出字迹锐利的点云并实现起终点精确闭合。
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.92\linewidth]{figures/paper/LiDAR.pdf}
+  \caption{单平面几何退化场景下的建图与轨迹闭合对比：FAST-LIVO、FAST-LIO2 与 SVO2.0（摘自原论文~\cite{zheng2022fastlivo}）。}
+  \label{fig:paper-lidar-deg}
 \end{figure}
 
 % ============================================================================
@@ -84,9 +106,9 @@
 
 在步长 $\Delta t$ 内将去零偏后的角速度 $\hat{\bm{\omega}} = \bm{\omega}_m - \hat{\bm{b}}_g$ 与世界系加速度 $\hat{\bm{a}}_G = \hat{\bm{R}}(\bm{a}_m - \hat{\bm{b}}_a) + \hat{\bm{g}}$ 近似为常值，可得名义状态的离散前向递推公式：
 \begin{align}
-  \Rot{G}{I_{i+1}}^- &= \Rot{G}{I_i} \Exp(\hat{\bm{\omega}}\Delta t), \\
+  \Rot{G}{I_{i+1}}^- &= \Rot{G}{I_i} \Exp(\hat{\bm{\omega}}\Delta t), \label{eq:imu-rot-prop}\\
   \Vel{G}{I_{i+1}}^- &= \Vel{G}{I_i} + \hat{\bm{a}}_G \Delta t, \\
-  \Pos{G}{I_{i+1}}^- &= \Pos{G}{I_i} + \Vel{G}{I_i}\Delta t + \frac{1}{2}\hat{\bm{a}}_G \Delta t^2.
+  \Pos{G}{I_{i+1}}^- &= \Pos{G}{I_i} + \Vel{G}{I_i}\Delta t + \frac{1}{2}\hat{\bm{a}}_G \Delta t^2. \label{eq:imu-pos-prop}
 \end{align}
 同步地，将真实状态微分方程与名义状态微分方程相减并略去二阶小量，可得线性误差状态转移方程 $\dx_{i+1} = \bm{\Phi}_i \dx_i + \bm{G}_i \bm{w}_i$，再按第~\ref{sec:cov-propagation}~节式~\eqref{eq:cov-prop}~递推先验协方差矩阵 $\bm{P}_{i+1}^- = \bm{\Phi}_i \bm{P}_i^+ \bm{\Phi}_i\T + \bm{Q}_{d,i}$。
 
@@ -134,6 +156,24 @@ VIO 子系统复用由激光点云建立的三维几何结构，避免视觉深�
     \label{eq:vis-res}
   \end{equation}
 \end{enumerate}
+
+图~\ref{fig:paper-frame2map}~直观阐明了上述帧到地图（Frame-to-Map）稀疏直接配准的几何关系：上方虚线椭圆代表由激光点云构建的全局视觉地图点，每个地图点附着来自历史参考帧 $\bm{I}_{r_1}, \bm{I}_{r_2}$ 的彩色图像块；下方为当前图像帧 $\bm{I}_k$ 的成像平面。图中需关注两个关键细节：其一，同一三维地图点在不同观测视角下投影形成的图像块存在明显的透视与仿射形变（参考帧 $\bm{I}_{r_1}, \bm{I}_{r_2}$ 中的倾斜四边形与当前帧 $\bm{I}_k$ 中的正方块），这正是式~\eqref{eq:vis-res}~必须先对参考图像块执行仿射视角对齐 $\bm{I}_{\mathrm{ref}}^{\mathrm{warped}}$ 的几何原因；其二，当前帧 $\bm{I}_k$ 可同时跨多个历史参考帧建立光度约束，相比仅依赖相邻帧的帧间配准显著抑制了漂移累积。
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.62\linewidth]{figures/paper/Frame_to_map.pdf}
+  \caption{VIO 子系统帧到地图（Frame-to-Map）稀疏直接法图像块投影与多参考帧光度关联（摘自原论文~\cite{zheng2022fastlivo}）。}
+  \label{fig:paper-frame2map}
+\end{figure}
+
+在实际三维场景中，直接将历史地图点投影至当前图像帧还会面临遮挡与深度突变外点问题，图~\ref{fig:paper-outlier}~展示了 FAST-LIVO 的外点剔除机理。图~(a)~以俯视截面区分三类地图点：绿色圆点为当前帧 $0.1\,\mathrm{s}$ 内的激光扫描点，蓝色圆点为历史地图点，其中橙色虚框标出被前景遮挡的背景点，红色虚框标出位于物体边缘的深度不连续点；图~(b)~为真实走廊拐角图像上的投影结果（绿点为保留的内点，红点为剔除的外点）。可以看到，图~(b)~中凡落于门框边缘与拐角深度跳变处的投影点均被精准标记为红色并剔除，仅保留墙面连续区域上的绿色内点。若未剔除这两类外点，其投影像素将误采前景或背景灰度，在式~\eqref{eq:vis-res}~中产生大幅虚假光度残差，并在式~\eqref{eq:fastlivo-map}~的加权最小二乘优化中严重拉偏位姿估计。
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.86\linewidth]{figures/paper/outlier5.pdf}
+  \caption{遮挡地图点与深度不连续边缘点的外点检测机理及真实走廊场景剔除效果（摘自原论文~\cite{zheng2022fastlivo}）。}
+  \label{fig:paper-outlier}
+\end{figure}
 
 \begin{intuition}[光度残差的退化边界]
   光度残差对位姿的约束强度取决于图像梯度 $\nabla \bm{I}_k$ 的幅值：当投影点落在纹理丰富的边缘处时，$\nabla \bm{I}_k$ 较大，微小位姿偏差即可产生明显亮度差，约束强；当环境为大面积纯色墙面（$\nabla \bm{I}_k \approx \bm{0}$）或发生剧烈光照变化与遮挡时，光度约束将随之弱化，此时依赖 LIO 几何残差维持系统稳健性。
