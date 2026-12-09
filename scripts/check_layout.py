@@ -133,28 +133,28 @@ def main():
     py_errors = check_python_scripts("scripts")
     total_pages, high_blank = analyze_pdf(args.pdf, args.blank_pct)
 
-    overall = "FAIL" if (unresolved or py_errors) else ("WARN" if (overfulls or spec_warnings) else "PASS")
-    pages_str = f"{total_pages}" if total_pages is not None else "N/A"
+    overall = "失败" if (unresolved or py_errors) else ("告警" if (overfulls or spec_warnings) else "通过")
+    pages_str = f"{total_pages} 页" if total_pages is not None else "未统计"
 
     md = [
-        f"## Build Audit: `{args.branch}`",
+        f"## 编译与排版检查报告：`{args.branch}`",
         "",
-        f"Status: **{overall}** | Pages: **{pages_str}** | "
-        f"Unresolved refs: **{len(unresolved)}** | "
-        f"Overfull (>= {args.overfull_pt:.0f}pt): **{len(overfulls)}**",
+        f"状态：**{overall}** | 页数：**{pages_str}** | "
+        f"未解析引用：**{len(unresolved)}** | "
+        f"行宽溢出（>= {args.overfull_pt:.0f}pt）：**{len(overfulls)}**",
         "",
-        "| Check | Status | Details |",
+        "| 检查项 | 状态 | 统计 |",
         "| :--- | :---: | :--- |",
-        f"| Unresolved references / citations | {'PASS' if not unresolved else 'FAIL'} | {len(unresolved)} |",
-        f"| `Overfull \\hbox` (>= {args.overfull_pt:.0f}pt) | {'PASS' if not overfulls else 'WARN'} | {len(overfulls)} |",
-        f"| `WRITING_SPEC.md` static rules | {'PASS' if not spec_warnings else 'WARN'} | {len(spec_warnings)} findings |",
-        f"| Python scripts (`scripts/*.py`) | {'PASS' if not py_errors else 'FAIL'} | {len(py_errors)} errors |",
+        f"| 未解析交叉引用 / 参考文献 | {'通过' if not unresolved else '失败'} | {len(unresolved)} 处 |",
+        f"| 行宽溢出（`Overfull \\hbox >= {args.overfull_pt:.0f}pt`） | {'通过' if not overfulls else '告警'} | {len(overfulls)} 处 |",
+        f"| `WRITING_SPEC.md` 规范静态检查 | {'通过' if not spec_warnings else '告警'} | {len(spec_warnings)} 条 |",
+        f"| Python 脚本语法（`scripts/*.py`） | {'通过' if not py_errors else '失败'} | {len(py_errors)} 个错误 |",
         "",
     ]
 
     if unresolved:
         md.append("<details open>")
-        md.append(f"<summary>Unresolved references / citations ({len(unresolved)})</summary>")
+        md.append(f"<summary>未解析交叉引用与参考文献（{len(unresolved)} 处）</summary>")
         md.append("")
         md.extend(f"- `{item}`" for item in unresolved[:20])
         md.append("")
@@ -163,7 +163,7 @@ def main():
 
     if overfulls:
         md.append("<details>")
-        md.append(f"<summary>Overfull \\hbox >= {args.overfull_pt:.0f}pt ({len(overfulls)})</summary>")
+        md.append(f"<summary>行宽溢出明细（>= {args.overfull_pt:.0f}pt，共 {len(overfulls)} 处）</summary>")
         md.append("")
         md.extend(f"- `{pt:.1f}pt` — `{msg}`" for pt, msg in overfulls[:20])
         md.append("")
@@ -172,7 +172,7 @@ def main():
 
     if spec_warnings:
         md.append("<details>")
-        md.append(f"<summary>WRITING_SPEC findings ({len(spec_warnings)})</summary>")
+        md.append(f"<summary>排版规范检查提示（{len(spec_warnings)} 条）</summary>")
         md.append("")
         md.extend(f"- {w}" for w in spec_warnings)
         md.append("")
@@ -181,7 +181,7 @@ def main():
 
     if py_errors:
         md.append("<details open>")
-        md.append(f"<summary>Python syntax errors ({len(py_errors)})</summary>")
+        md.append(f"<summary>Python 脚本语法错误（{len(py_errors)} 个）</summary>")
         md.append("")
         md.extend(f"- {e}" for e in py_errors)
         md.append("")
@@ -190,9 +190,9 @@ def main():
 
     if high_blank:
         md.append("<details>")
-        md.append(f"<summary>Bottom whitespace > {args.blank_pct}% ({len(high_blank)} pages, informational)</summary>")
+        md.append(f"<summary>正文页底留白 > {args.blank_pct}%（{len(high_blank)} 页，仅供参考）</summary>")
         md.append("")
-        md.append("| Page | Whitespace | Last line |")
+        md.append("| PDF 页码 | 底部留白 | 页末内容 |")
         md.append("| :---: | :---: | :--- |")
         for pno, pct, tail in high_blank:
             md.append(f"| P{pno:02d} | {pct}% | {tail} |")
