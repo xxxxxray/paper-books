@@ -73,12 +73,28 @@ def render_cover_and_pages(pdf_path, cover_path):
         return None, False
 
 
-def render_html(books, repo_url=""):
+def render_html(books, repo_url="", github_profile=""):
     books_sorted = sorted(books, key=lambda x: x.get("updated_at", ""), reverse=True)
     books_json = json.dumps(books_sorted, ensure_ascii=False)
-    repo_link = (
-        f'<a class="nav-link" href="{html.escape(repo_url)}" target="_blank" rel="noopener">Repository ↗</a>'
-        if repo_url
+
+    profile_url = github_profile
+    if not profile_url and repo_url:
+        m = re.match(r"^(https?://github\.com/[^/]+)", repo_url.strip())
+        if m:
+            profile_url = m.group(1)
+
+    github_btn = (
+        f'<a class="gh-btn" href="{html.escape(profile_url)}" target="_blank" rel="noopener" aria-label="GitHub">'
+        '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">'
+        '<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 '
+        '0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 '
+        '1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 '
+        '0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 '
+        '1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 '
+        '3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 '
+        '8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
+        '<span>GitHub</span></a>'
+        if profile_url
         else ""
     )
 
@@ -140,19 +156,16 @@ def render_html(books, repo_url=""):
       margin: 0; font-family: var(--display); font-size: 2.45rem; font-weight: 600;
       letter-spacing: 0.01em; line-height: 1.05;
     }}
-    .brand h1 em {{ font-style: italic; font-weight: 500; }}
-    .brand p {{
-      margin: 0.45rem 0 0; color: var(--fg-2); font-family: var(--serif-cn);
-      font-size: 0.94rem; letter-spacing: 0.04em;
-    }}
-    .header-meta {{ display: flex; align-items: center; gap: 1.25rem; font-size: 0.84rem; color: var(--fg-2); }}
+    .header-meta {{ display: flex; align-items: center; gap: 1.1rem; font-size: 0.84rem; color: var(--fg-2); }}
     .count-pill {{ font-family: var(--mono); color: var(--fg-3); }}
-    .nav-link {{
-      color: var(--fg); text-decoration: none; font-family: var(--mono); font-size: 0.82rem;
-      padding-bottom: 2px; border-bottom: 1px solid transparent;
-      transition: border-color 0.25s var(--ease), opacity 0.25s var(--ease);
+    .gh-btn {{
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      padding: 0.42rem 0.85rem; border: 1px solid var(--fg); border-radius: 2px;
+      background: #ffffff; color: var(--fg); text-decoration: none;
+      font-family: var(--mono); font-size: 0.8rem; line-height: 1;
+      transition: background 0.24s var(--ease), color 0.24s var(--ease), transform 0.24s var(--ease);
     }}
-    .nav-link:hover {{ border-bottom-color: var(--fg); }}
+    .gh-btn:hover {{ background: var(--fg); color: #ffffff; transform: translateY(-1px); }}
 
     /* Toolbar: Tabs + Search */
     .toolbar {{
@@ -293,7 +306,7 @@ def render_html(books, repo_url=""):
     <header>
       <div class="brand">
         <div class="brand-row">
-          <h1>paper-<em>books</em></h1>
+          <h1>paper-books</h1>
           <svg class="brand-mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true">
             <polygon points="14,2 25,8.5 25,19.5 14,26 3,19.5 3,8.5" />
             <polyline points="3,8.5 14,14.5 25,8.5" />
@@ -301,11 +314,10 @@ def render_html(books, repo_url=""):
             <circle cx="14" cy="14.5" r="1.4" fill="currentColor" />
           </svg>
         </div>
-        <p>论文精读讲义书架 · 不跳过推导，不悬空直觉</p>
       </div>
       <div class="header-meta">
         <span class="count-pill" id="countPill"></span>
-        {repo_link}
+        {github_btn}
       </div>
     </header>
 
