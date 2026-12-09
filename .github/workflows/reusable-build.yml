@@ -11,6 +11,9 @@ jobs:
     name: Build & Audit (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout target branch
         uses: actions/checkout@v4
@@ -22,6 +25,14 @@ jobs:
           path: _ci_tools
           sparse-checkout: |
             scripts/check_layout.py
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-pymupdf-v1
+          restore-keys: |
+            ${{ runner.os }}-pip-
 
       - name: Prepare artifact name
         run: |
@@ -37,12 +48,21 @@ jobs:
             ./build.sh
 
       - name: Layout audit & Job Summary report
+        shell: bash
         run: |
+          set -o pipefail
           python3 -m pip install --quiet pymupdf
           python3 _ci_tools/scripts/check_layout.py \
             --log main.log \
             --pdf main.pdf \
-            --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+            --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" | tee audit_report.md
+
+      - name: Comment audit report on PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('audit_report.md') != ''
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: latex-layout-audit
+          path: audit_report.md
 
       - name: Upload Linux PDF
         uses: actions/upload-artifact@v4
@@ -172,6 +192,14 @@ jobs:
           path: _ci_tools
           sparse-checkout: |
             scripts/build_bookshelf.py
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-pymupdf-v1
+          restore-keys: |
+            ${{ runner.os }}-pip-
 
       - name: Download compiled PDF
         uses: actions/download-artifact@v4

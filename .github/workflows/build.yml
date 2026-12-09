@@ -38,3 +38,4 @@ jobs:
     uses: xxxxxray/paper-books/.github/workflows/reusable-build.yml@main
     permissions:
       contents: write
+      pull-requests: write
