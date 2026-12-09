@@ -88,24 +88,29 @@ def render_html(books, repo_url=""):
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>paper-books · 论文精读讲义书架</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {{
       --bg: #ffffff;
       --fg: #111111;
-      --fg-2: #525252;
-      --fg-3: #8c8c8c;
+      --fg-2: #4a4a4a;
+      --fg-3: #858585;
       --line: #e5e7eb;
       --line-strong: #111111;
-      --track: #efefef;
+      --track: #ebebeb;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --display: "Cormorant Garamond", "Georgia", "Times New Roman", serif;
+      --serif-cn: "Noto Serif SC", "Songti SC", "SimSun", "STSong", serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     }}
     * {{ box-sizing: border-box; }}
     html {{ background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }}
     body {{ margin: 0; font-family: var(--sans); line-height: 1.55; background: var(--bg); overflow-x: hidden; }}
 
-    /* Fullscreen Dynamic Topology & Geometry Background */
+    /* Fullscreen Dynamic Topology & 3D Geometry Background */
     #topoCanvas {{
       position: fixed; inset: 0; width: 100vw; height: 100vh;
       z-index: 0; pointer-events: none; display: block;
@@ -114,7 +119,7 @@ def render_html(books, repo_url=""):
     .page {{
       position: relative; z-index: 1;
       width: min(94vw, 1480px); margin: 0 auto;
-      padding: 2.75rem 1.25rem 5rem;
+      padding: 2.6rem 1.25rem 5rem;
     }}
 
     /* Header */
@@ -122,13 +127,24 @@ def render_html(books, repo_url=""):
       display: flex; justify-content: space-between; align-items: flex-end;
       flex-wrap: wrap; gap: 1.25rem; padding-bottom: 1.35rem;
       border-bottom: 1px solid var(--line-strong);
-      background: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(4px);
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(3px);
     }}
+    .brand-row {{ display: flex; align-items: center; gap: 0.75rem; }}
+    .brand-mark {{
+      width: 26px; height: 26px; flex-shrink: 0; color: var(--fg);
+      transition: transform 0.6s var(--ease);
+    }}
+    .brand:hover .brand-mark {{ transform: rotate(90deg); }}
     .brand h1 {{
-      margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2;
+      margin: 0; font-family: var(--display); font-size: 2.45rem; font-weight: 600;
+      letter-spacing: 0.01em; line-height: 1.05;
     }}
-    .brand p {{ margin: 0.45rem 0 0; color: var(--fg-2); font-size: 0.92rem; }}
+    .brand h1 em {{ font-style: italic; font-weight: 500; }}
+    .brand p {{
+      margin: 0.45rem 0 0; color: var(--fg-2); font-family: var(--serif-cn);
+      font-size: 0.94rem; letter-spacing: 0.04em;
+    }}
     .header-meta {{ display: flex; align-items: center; gap: 1.25rem; font-size: 0.84rem; color: var(--fg-2); }}
     .count-pill {{ font-family: var(--mono); color: var(--fg-3); }}
     .nav-link {{
@@ -225,7 +241,8 @@ def render_html(books, repo_url=""):
       letter-spacing: 0.01em;
     }}
     .book-title {{
-      margin: 0; font-size: 0.98rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em;
+      margin: 0; font-family: var(--serif-cn); font-size: 1.02rem; font-weight: 600;
+      line-height: 1.45; letter-spacing: 0.01em;
     }}
     .book-title a {{
       color: var(--fg); text-decoration: none;
@@ -233,7 +250,7 @@ def render_html(books, repo_url=""):
     }}
     .book-title a:hover {{ opacity: 0.65; }}
     .book-sub {{
-      margin: 0; font-size: 0.82rem; color: var(--fg-2); line-height: 1.45;
+      margin: 0; font-family: var(--serif-cn); font-size: 0.82rem; color: var(--fg-2); line-height: 1.5;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }}
 
@@ -275,7 +292,15 @@ def render_html(books, repo_url=""):
   <div class="page">
     <header>
       <div class="brand">
-        <h1>paper-books</h1>
+        <div class="brand-row">
+          <h1>paper-<em>books</em></h1>
+          <svg class="brand-mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true">
+            <polygon points="14,2 25,8.5 25,19.5 14,26 3,19.5 3,8.5" />
+            <polyline points="3,8.5 14,14.5 25,8.5" />
+            <line x1="14" y1="14.5" x2="14" y2="26" />
+            <circle cx="14" cy="14.5" r="1.4" fill="currentColor" />
+          </svg>
+        </div>
         <p>论文精读讲义书架 · 不跳过推导，不悬空直觉</p>
       </div>
       <div class="header-meta">
@@ -384,18 +409,57 @@ def render_html(books, repo_url=""):
     renderTabs();
     renderGrid();
 
-    /* === Interactive Topology & Geometry Canvas + Smooth Pointer Trail === */
+    /* === Rich Interactive 3D Polyhedra, Manifold Contours, Topology Mesh & Trail === */
     (() => {{
       const canvas = document.getElementById("topoCanvas");
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      let W = 0, H = 0, dpr = 1;
+      // 3D Platonic Solid definitions (normalized vertices + edge index pairs)
+      const PHI = (1 + Math.sqrt(5)) / 2;
+      const SOLIDS = {{
+        tetra: {{
+          v: [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]],
+          e: [[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]]
+        }},
+        cube: {{
+          v: [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],
+          e: [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
+        }},
+        octa: {{
+          v: [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],
+          e: [[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[4,3],[3,5],[5,2]]
+        }},
+        icosa: (() => {{
+          const raw = [
+            [-1,PHI,0],[1,PHI,0],[-1,-PHI,0],[1,-PHI,0],
+            [0,-1,PHI],[0,1,PHI],[0,-1,-PHI],[0,1,-PHI],
+            [PHI,0,-1],[PHI,0,1],[-PHI,0,-1],[-PHI,0,1]
+          ].map(p => {{
+            const l = Math.hypot(p[0], p[1], p[2]);
+            return [p[0]/l, p[1]/l, p[2]/l];
+          }});
+          const edges = [];
+          for (let i = 0; i < raw.length; i++) {{
+            for (let j = i + 1; j < raw.length; j++) {{
+              const d = Math.hypot(raw[i][0]-raw[j][0], raw[i][1]-raw[j][1], raw[i][2]-raw[j][2]);
+              if (d < 1.15) edges.push([i, j]);
+            }}
+          }}
+          return {{ v: raw, e: edges }};
+        }})()
+      }};
+      const SOLID_KEYS = ["tetra", "cube", "octa", "icosa"];
+
+      let W = 0, H = 0, dpr = 1, tick = 0;
       let nodes = [];
-      let polys = [];
+      let solids = [];
+      let dials = [];
+      let anchors = [];
       let pulses = [];
       let trail = [];
+      let sparks = [];
       const pointer = {{ x: -9999, y: -9999, vx: 0, vy: 0, active: false }};
 
       function resize() {{
@@ -409,9 +473,10 @@ def render_html(books, repo_url=""):
       }}
 
       function initField() {{
-        const count = Math.max(36, Math.min(92, Math.floor((W * H) / 18000)));
+        // 1. Dense topology nodes (110 - 155)
+        const count = Math.max(95, Math.min(155, Math.floor((W * H) / 10500)));
         nodes = Array.from({{ length: count }}, () => {{
-          const speed = 0.22 + Math.random() * 0.32;
+          const speed = 0.24 + Math.random() * 0.36;
           const ang = Math.random() * Math.PI * 2;
           return {{
             x: Math.random() * W,
@@ -420,21 +485,60 @@ def render_html(books, repo_url=""):
             vy: Math.sin(ang) * speed,
             bvx: Math.cos(ang) * speed,
             bvy: Math.sin(ang) * speed,
-            r: 1.2 + Math.random() * 1.4,
-            phase: Math.random() * Math.PI * 2
+            r: 1.25 + Math.random() * 1.45
           }};
         }});
-        const polyCount = Math.max(5, Math.min(11, Math.floor(W / 170)));
-        polys = Array.from({{ length: polyCount }}, (_, i) => ({{
+
+        // 2. 3D rotating Platonic solids (10 - 18)
+        const sCount = Math.max(10, Math.min(18, Math.floor((W * H) / 95000)));
+        solids = Array.from({{ length: sCount }}, (_, i) => ({{
+          kind: SOLID_KEYS[i % SOLID_KEYS.length],
           x: Math.random() * W,
           y: Math.random() * H,
-          vx: (Math.random() - 0.5) * 0.16,
-          vy: (Math.random() - 0.5) * 0.16,
-          sides: 3 + (i % 4),
-          radius: 34 + Math.random() * 56,
-          angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.0045
+          vx: (Math.random() - 0.5) * 0.22,
+          vy: (Math.random() - 0.5) * 0.22,
+          scale: 28 + Math.random() * 44,
+          rx: Math.random() * Math.PI * 2,
+          ry: Math.random() * Math.PI * 2,
+          rz: Math.random() * Math.PI * 2,
+          vrx: (Math.random() - 0.5) * 0.008,
+          vry: (Math.random() - 0.5) * 0.009,
+          vrz: (Math.random() - 0.5) * 0.006
         }}));
+
+        // 3. Precision survey dial rings
+        const dCount = Math.max(4, Math.min(8, Math.floor(W / 240)));
+        dials = Array.from({{ length: dCount }}, () => ({{
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: 55 + Math.random() * 85,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() < 0.5 ? -1 : 1) * (0.0012 + Math.random() * 0.0022),
+          ticks: 16 + Math.floor(Math.random() * 16)
+        }}));
+
+        // 4. Subtle cross-hair coordinate anchors
+        const aCount = Math.max(14, Math.min(28, Math.floor((W * H) / 65000)));
+        anchors = Array.from({{ length: aCount }}, () => ({{
+          x: Math.random() * W,
+          y: Math.random() * H,
+          size: 4 + Math.random() * 3.5
+        }}));
+      }}
+
+      function project3D(pt, rx, ry, rz, scale, cx, cy) {{
+        let [x, y, z] = pt;
+        const cx1 = Math.cos(rx), sx1 = Math.sin(rx);
+        let y1 = y * cx1 - z * sx1, z1 = y * sx1 + z * cx1;
+        y = y1; z = z1;
+        const cy1 = Math.cos(ry), sy1 = Math.sin(ry);
+        let x1 = x * cy1 + z * sy1; z1 = -x * sy1 + z * cy1;
+        x = x1; z = z1;
+        const cz1 = Math.cos(rz), sz1 = Math.sin(rz);
+        x1 = x * cz1 - y * sz1; y1 = x * sz1 + y * cz1;
+        x = x1; y = y1;
+        const persp = 3.2 / (3.2 - z * 0.65);
+        return [cx + x * scale * persp, cy + y * scale * persp, z];
       }}
 
       function drawPolygon(cx, cy, r, sides, angle, strokeStyle, lineWidth) {{
@@ -459,7 +563,17 @@ def render_html(books, repo_url=""):
         pointer.y = e.clientY;
         pointer.active = true;
         trail.push({{ x: e.clientX, y: e.clientY, life: 1.0 }});
-        if (trail.length > 26) trail.shift();
+        if (trail.length > 30) trail.shift();
+        if (Math.hypot(pointer.vx, pointer.vy) > 6 && sparks.length < 36) {{
+          sparks.push({{
+            x: e.clientX + (Math.random() - 0.5) * 10,
+            y: e.clientY + (Math.random() - 0.5) * 10,
+            vx: -pointer.vx * 0.04 + (Math.random() - 0.5) * 0.6,
+            vy: -pointer.vy * 0.04 + (Math.random() - 0.5) * 0.6,
+            r: 1.8 + Math.random() * 2.2,
+            life: 1.0
+          }});
+        }}
       }}, {{ passive: true }});
 
       window.addEventListener("pointerleave", () => {{
@@ -469,77 +583,174 @@ def render_html(books, repo_url=""):
       window.addEventListener("pointerdown", e => {{
         const cx = e.clientX, cy = e.clientY;
         pulses.push({{
-          x: cx, y: cy, r: 8, maxR: Math.max(240, Math.min(W, H) * 0.42),
+          x: cx, y: cy, r: 8, maxR: Math.max(280, Math.min(W, H) * 0.48),
           life: 1.0, sides: 3 + Math.floor(Math.random() * 4), angle: Math.random() * Math.PI
         }});
         for (const n of nodes) {{
           const dx = n.x - cx, dy = n.y - cy;
           const dist = Math.hypot(dx, dy);
-          if (dist > 1 && dist < 240) {{
-            const force = (1 - dist / 240) * 5.2;
+          if (dist > 1 && dist < 270) {{
+            const force = (1 - dist / 270) * 6.2;
             n.vx += (dx / dist) * force;
             n.vy += (dy / dist) * force;
           }}
         }}
-        for (const p of polys) {{
-          const dx = p.x - cx, dy = p.y - cy;
+        for (const s of solids) {{
+          const dx = s.x - cx, dy = s.y - cy;
           const dist = Math.hypot(dx, dy);
-          if (dist > 1 && dist < 300) {{
-            const force = (1 - dist / 300) * 1.8;
-            p.vx += (dx / dist) * force;
-            p.vy += (dy / dist) * force;
-            p.spin += (Math.random() - 0.5) * 0.02;
+          if (dist > 1 && dist < 360) {{
+            const force = (1 - dist / 360) * 2.8;
+            s.vx += (dx / dist) * force;
+            s.vy += (dy / dist) * force;
+            s.vrx += (Math.random() - 0.5) * 0.08;
+            s.vry += (Math.random() - 0.5) * 0.08;
           }}
         }}
       }}, {{ passive: true }});
 
       function step() {{
+        tick += 0.008;
         ctx.clearRect(0, 0, W, H);
-        const linkDist = Math.min(185, Math.max(125, W * 0.13));
-        const pointerDist = 175;
+        const linkDist = Math.min(175, Math.max(125, W * 0.115));
+        const pointerDist = 190;
 
-        // 1. Floating wireframe geometric polygons
-        for (const p of polys) {{
-          if (!reducedMotion) {{
-            p.x += p.vx;
-            p.y += p.vy;
-            p.angle += p.spin;
-            p.vx *= 0.992;
-            p.vy *= 0.992;
-            p.spin *= 0.994;
-            if (Math.abs(p.spin) < 0.0015) p.spin += (p.spin >= 0 ? 0.0002 : -0.0002);
-            if (p.x < -90) p.x = W + 90;
-            if (p.x > W + 90) p.x = -90;
-            if (p.y < -90) p.y = H + 90;
-            if (p.y > H + 90) p.y = -90;
-          }}
-          let alpha = 0.055;
-          if (pointer.active) {{
-            const d = Math.hypot(p.x - pointer.x, p.y - pointer.y);
-            if (d < 220) {{
-              const k = 1 - d / 220;
-              alpha += k * 0.11;
-              if (!reducedMotion) p.angle += k * 0.012;
+        // Layer 1: Manifold contour curves (reacting softly to pointer)
+        const linesCount = 6;
+        for (let k = 0; k < linesCount; k++) {{
+          const baseY = (H / (linesCount + 1)) * (k + 1);
+          ctx.beginPath();
+          const stepX = 28;
+          for (let x = -stepX; x <= W + stepX; x += stepX) {{
+            let y = baseY
+              + Math.sin(x * 0.0042 + tick * (0.9 + k * 0.12) + k * 1.3) * 22
+              + Math.cos(x * 0.009 - tick * 0.65 + k) * 9;
+            if (pointer.active) {{
+              const dx = x - pointer.x, dy = y - pointer.y;
+              const d = Math.hypot(dx, dy);
+              if (d < 190) {{
+                const push = Math.exp(-(d * d) / 11000) * 34;
+                y += (dy >= 0 ? push : -push);
+              }}
             }}
+            if (x <= 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
           }}
-          drawPolygon(p.x, p.y, p.radius, p.sides, p.angle, `rgba(17,17,17,${{alpha.toFixed(3)}})`, 0.9);
-          drawPolygon(p.x, p.y, p.radius * 0.52, p.sides, -p.angle * 1.2, `rgba(17,17,17,${{(alpha * 0.55).toFixed(3)}})`, 0.65);
+          ctx.strokeStyle = "rgba(17,17,17,0.065)";
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
         }}
 
-        // 2. Update topology nodes
+        // Layer 2: Precision survey dial rings & coordinate crosshairs
+        for (const d of dials) {{
+          if (!reducedMotion) d.angle += d.spin;
+          let alpha = 0.075;
+          if (pointer.active) {{
+            const dist = Math.hypot(d.x - pointer.x, d.y - pointer.y);
+            if (dist < 240) alpha += (1 - dist / 240) * 0.12;
+          }}
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(d.angle);
+          ctx.beginPath();
+          ctx.setLineDash([4, 6]);
+          ctx.arc(0, 0, d.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(17,17,17,${{alpha.toFixed(3)}})`;
+          ctx.lineWidth = 0.75;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (let i = 0; i < d.ticks; i++) {{
+            const a = (i * Math.PI * 2) / d.ticks;
+            const r0 = d.r - 4, r1 = d.r + (i % 4 === 0 ? 5 : 2);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+            ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+            ctx.strokeStyle = `rgba(17,17,17,${{(alpha * 0.9).toFixed(3)}})`;
+            ctx.lineWidth = 0.65;
+            ctx.stroke();
+          }}
+          ctx.restore();
+        }}
+
+        for (const a of anchors) {{
+          let alpha = 0.13;
+          if (pointer.active) {{
+            const dist = Math.hypot(a.x - pointer.x, a.y - pointer.y);
+            if (dist < 180) alpha += (1 - dist / 180) * 0.25;
+          }}
+          ctx.beginPath();
+          ctx.moveTo(a.x - a.size, a.y); ctx.lineTo(a.x + a.size, a.y);
+          ctx.moveTo(a.x, a.y - a.size); ctx.lineTo(a.x, a.y + a.size);
+          ctx.strokeStyle = `rgba(17,17,17,${{alpha.toFixed(3)}})`;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }}
+
+        // Layer 3: Real 3D rotating Platonic solids
+        for (const s of solids) {{
+          if (!reducedMotion) {{
+            s.x += s.vx; s.y += s.vy;
+            s.rx += s.vrx; s.ry += s.vry; s.rz += s.vrz;
+            s.vx *= 0.99; s.vy *= 0.99;
+            s.vrx *= 0.988; s.vry *= 0.988;
+            if (Math.abs(s.vrx) < 0.003) s.vrx += (s.vrx >= 0 ? 0.00025 : -0.00025);
+            if (Math.abs(s.vry) < 0.0035) s.vry += (s.vry >= 0 ? 0.00025 : -0.00025);
+            if (s.x < -80) s.x = W + 80;
+            if (s.x > W + 80) s.x = -80;
+            if (s.y < -80) s.y = H + 80;
+            if (s.y > H + 80) s.y = -80;
+          }}
+          let boost = 0;
+          if (pointer.active) {{
+            const dx = s.x - pointer.x, dy = s.y - pointer.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 240) {{
+              const k = 1 - dist / 240;
+              boost = k * 0.16;
+              if (!reducedMotion) {{
+                s.rx += k * 0.022;
+                s.ry += k * 0.026;
+                if (dist > 1) {{
+                  s.vx += (dx / dist) * k * 0.08;
+                  s.vy += (dy / dist) * k * 0.08;
+                }}
+              }}
+            }}
+          }}
+          const def = SOLIDS[s.kind];
+          const proj = def.v.map(pt => project3D(pt, s.rx, s.ry, s.rz, s.scale, s.x, s.y));
+          for (const [i, j] of def.e) {{
+            const p1 = proj[i], p2 = proj[j];
+            const depth = ((p1[2] + p2[2]) * 0.5 + 1.5) / 3.0;
+            const alpha = Math.max(0.05, Math.min(0.42, 0.08 + depth * 0.11 + boost));
+            ctx.beginPath();
+            ctx.moveTo(p1[0], p1[1]);
+            ctx.lineTo(p2[0], p2[1]);
+            ctx.strokeStyle = `rgba(17,17,17,${{alpha.toFixed(3)}})`;
+            ctx.lineWidth = 0.75 + depth * 0.4;
+            ctx.stroke();
+          }}
+          for (const p of proj) {{
+            ctx.beginPath();
+            ctx.arc(p[0], p[1], 1.35, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(17,17,17,${{(0.18 + boost * 1.1).toFixed(3)}})`;
+            ctx.fill();
+          }}
+        }}
+
+        // Layer 4: Dense topology network & triangular facets
         for (const n of nodes) {{
           if (!reducedMotion) {{
             if (pointer.active) {{
               const dx = n.x - pointer.x, dy = n.y - pointer.y;
               const d = Math.hypot(dx, dy);
               if (d > 1 && d < pointerDist) {{
-                const f = (1 - d / pointerDist) * 0.18;
+                const f = (1 - d / pointerDist) * 0.22;
                 n.vx += (dx / d) * f;
                 n.vy += (dy / d) * f;
               }}
             }}
-            n.vx += (n.bvx - n.vx) * 0.025;
-            n.vy += (n.bvy - n.vy) * 0.025;
+            n.vx += (n.bvx - n.vx) * 0.024;
+            n.vy += (n.bvy - n.vy) * 0.024;
             n.x += n.vx;
             n.y += n.vy;
             if (n.x < 0 || n.x > W) {{ n.vx *= -1; n.bvx *= -1; n.x = Math.max(0, Math.min(W, n.x)); }}
@@ -547,7 +758,6 @@ def render_html(books, repo_url=""):
           }}
         }}
 
-        // 3. Topology edges & subtle triangular facets
         for (let i = 0; i < nodes.length; i++) {{
           const a = nodes[i];
           const near = [];
@@ -559,26 +769,26 @@ def render_html(books, repo_url=""):
               let boost = 0;
               if (pointer.active) {{
                 const md = Math.hypot((a.x + b.x) * 0.5 - pointer.x, (a.y + b.y) * 0.5 - pointer.y);
-                if (md < 180) boost = (1 - md / 180) * 0.16;
+                if (md < 190) boost = (1 - md / 190) * 0.18;
               }}
               ctx.beginPath();
               ctx.moveTo(a.x, a.y);
               ctx.lineTo(b.x, b.y);
-              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.11 + boost).toFixed(3)}})`;
-              ctx.lineWidth = 0.75;
+              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.145 + boost).toFixed(3)}})`;
+              ctx.lineWidth = 0.78;
               ctx.stroke();
               if (near.length < 2) near.push(b);
             }}
           }}
           if (near.length === 2) {{
             const d2 = Math.hypot(near[0].x - near[1].x, near[0].y - near[1].y);
-            if (d2 < linkDist * 0.92) {{
-              let fillAlpha = 0.014;
+            if (d2 < linkDist * 0.94) {{
+              let fillAlpha = 0.02;
               if (pointer.active) {{
                 const cx = (a.x + near[0].x + near[1].x) / 3;
                 const cy = (a.y + near[0].y + near[1].y) / 3;
                 const pd = Math.hypot(cx - pointer.x, cy - pointer.y);
-                if (pd < 190) fillAlpha += (1 - pd / 190) * 0.038;
+                if (pd < 200) fillAlpha += (1 - pd / 200) * 0.045;
               }}
               ctx.beginPath();
               ctx.moveTo(a.x, a.y);
@@ -591,19 +801,19 @@ def render_html(books, repo_url=""):
           }}
         }}
 
-        // 4. Pointer magnetic tethers + nodes
+        // Layer 5: Pointer magnetic tethers + nodes
         for (const n of nodes) {{
-          let nodeAlpha = 0.2;
+          let nodeAlpha = 0.25;
           if (pointer.active) {{
             const d = Math.hypot(n.x - pointer.x, n.y - pointer.y);
             if (d < pointerDist) {{
               const t = 1 - d / pointerDist;
-              nodeAlpha += t * 0.45;
+              nodeAlpha += t * 0.48;
               ctx.beginPath();
               ctx.moveTo(pointer.x, pointer.y);
               ctx.lineTo(n.x, n.y);
-              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.24).toFixed(3)}})`;
-              ctx.lineWidth = 0.85;
+              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.28).toFixed(3)}})`;
+              ctx.lineWidth = 0.88;
               ctx.stroke();
             }}
           }}
@@ -613,22 +823,23 @@ def render_html(books, repo_url=""):
           ctx.fill();
         }}
 
-        // 5. Click geometric shockwaves
+        // Layer 6: Click multi-ring geometric shockwaves
         for (let i = pulses.length - 1; i >= 0; i--) {{
           const p = pulses[i];
-          p.r += (p.maxR - p.r) * 0.085 + 2.2;
-          p.life -= 0.022;
-          p.angle += 0.015;
+          p.r += (p.maxR - p.r) * 0.082 + 2.4;
+          p.life -= 0.02;
+          p.angle += 0.018;
           if (p.life <= 0) {{ pulses.splice(i, 1); continue; }}
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(17,17,17,${{(p.life * 0.26).toFixed(3)}})`;
-          ctx.lineWidth = 1.0;
+          ctx.strokeStyle = `rgba(17,17,17,${{(p.life * 0.3).toFixed(3)}})`;
+          ctx.lineWidth = 1.05;
           ctx.stroke();
-          drawPolygon(p.x, p.y, p.r * 0.62, p.sides, p.angle, `rgba(17,17,17,${{(p.life * 0.18).toFixed(3)}})`, 0.8);
+          drawPolygon(p.x, p.y, p.r * 0.68, p.sides, p.angle, `rgba(17,17,17,${{(p.life * 0.22).toFixed(3)}})`, 0.85);
+          drawPolygon(p.x, p.y, p.r * 0.38, p.sides + 1, -p.angle * 1.3, `rgba(17,17,17,${{(p.life * 0.16).toFixed(3)}})`, 0.7);
         }}
 
-        // 6. Smooth tapering pointer ink trail
+        // Layer 7: Tapering ink pointer trail + hollow geometric sparks
         if (trail.length > 1) {{
           for (let i = 1; i < trail.length; i++) {{
             const p0 = trail[i - 1], p1 = trail[i];
@@ -636,15 +847,25 @@ def render_html(books, repo_url=""):
             ctx.beginPath();
             ctx.moveTo(p0.x, p0.y);
             ctx.lineTo(p1.x, p1.y);
-            ctx.strokeStyle = `rgba(17,17,17,${{(p1.life * ratio * 0.34).toFixed(3)}})`;
-            ctx.lineWidth = Math.max(0.5, ratio * 2.1);
+            ctx.strokeStyle = `rgba(17,17,17,${{(p1.life * ratio * 0.42).toFixed(3)}})`;
+            ctx.lineWidth = Math.max(0.55, ratio * 2.4);
             ctx.lineCap = "round";
             ctx.stroke();
           }}
         }}
         for (let i = trail.length - 1; i >= 0; i--) {{
-          trail[i].life -= 0.055;
+          trail[i].life -= 0.05;
           if (trail[i].life <= 0) trail.splice(i, 1);
+        }}
+        for (let i = sparks.length - 1; i >= 0; i--) {{
+          const sp = sparks[i];
+          sp.x += sp.vx; sp.y += sp.vy; sp.life -= 0.035;
+          if (sp.life <= 0) {{ sparks.splice(i, 1); continue; }}
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(17,17,17,${{(sp.life * 0.35).toFixed(3)}})`;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
         }}
 
         if (!reducedMotion) requestAnimationFrame(step);
