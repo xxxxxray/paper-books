@@ -1,0 +1,17 @@
+# 统一跨平台换行符规范（防止 Windows CRLF 破坏 Linux Shell 脚本）
+*.sh text eol=lf
+*.ps1 text eol=crlf
+
+# 源码与文档统一采用 LF
+*.tex text eol=lf
+*.cls text eol=lf
+*.bib text eol=lf
+*.md text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# 二进制资源
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.pdf binary

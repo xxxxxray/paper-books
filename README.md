@@ -14,6 +14,7 @@
 ├── main.tex               # 主入口文件与封面元信息
 ├── elegantbook.cls        # ElegantBook 模板类
 ├── build.ps1              # Windows 一键完整编译脚本（XeLaTeX + Biber）
+├── build.sh               # Linux / macOS 一键完整编译脚本（XeLaTeX + Biber）
 ├── reference.bib          # 参考文献数据库
 ├── WRITING_SPEC.md        # 讲义写作、符号、图表与排版约束规范
 ├── LEARNING_MAP.md        # 知识依赖图与掌握度追踪表
@@ -25,12 +26,28 @@
 
 ## 本地编译
 
-需要安装 TeX Live 或 MiKTeX（包含 `xelatex`、`biber` 与中文字体支持）。在仓库根目录运行：
+需要安装 TeX Live 或 MiKTeX（包含 `xelatex`、`biber` 与中文字体支持）。脚本将依次执行 `xelatex -> biber -> xelatex -> xelatex`，在根目录生成 `main.pdf`（已加入 `.gitignore`，不纳入版本控制）。
+
+### Windows (PowerShell)
 
 ```powershell
 .\build.ps1
 ```
 
-脚本将依次执行 `xelatex -> biber -> xelatex -> xelatex`，在根目录生成 `main.pdf`（已加入 `.gitignore`，不纳入版本控制）。
+### Linux / macOS
 
-> 提示：切换论文分支后，本地残留的 `main.pdf` 与 `*.aux` 属于未追踪文件，重新执行 `.\build.ps1` 即可刷新为当前分支的讲义。
+Ubuntu / Debian 可先安装基础依赖（或直接安装 `texlive-full`）：
+
+```bash
+sudo apt update
+sudo apt install -y texlive-xetex texlive-lang-chinese texlive-latex-extra \
+  texlive-fonts-extra texlive-bibtex-extra texlive-science biber
+```
+
+在仓库根目录执行：
+
+```bash
+./build.sh
+```
+
+> 提示：切换论文分支后，本地残留的 `main.pdf` 与 `*.aux` 属于未追踪文件，重新执行编译脚本即可刷新为当前分支的讲义。
