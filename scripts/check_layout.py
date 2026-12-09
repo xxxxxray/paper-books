@@ -140,8 +140,8 @@ def main():
     total_pages, high_blank = analyze_pdf(args.pdf, args.blank_pct)
 
     def badge(label, value, color="111111"):
-        l = quote(str(label).replace("-", "--").replace("_", "__"))
-        v = quote(str(value).replace("-", "--").replace("_", "__"))
+        l = quote(str(label).replace("-", "--").replace("_", "__"), safe="")
+        v = quote(str(value).replace("-", "--").replace("_", "__"), safe="")
         return f"![{label}: {value}](https://img.shields.io/badge/{l}-{v}-{color}?style=flat-square&labelColor=f3f4f6)"
 
     is_fail = bool(unresolved or py_errors)
