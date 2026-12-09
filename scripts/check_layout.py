@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
+r"""
 LaTeX 讲义编译体检与 WRITING_SPEC 静态检查脚本（本地与 GitHub Actions 共用）
 
 功能：
@@ -119,6 +119,11 @@ def analyze_pdf(pdf_path, blank_warn_pct=20):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="LaTeX 讲义排版与规范体检工具")
     parser.add_argument("--log", default="main.log")
     parser.add_argument("--pdf", default="main.pdf")

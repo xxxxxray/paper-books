@@ -138,6 +138,8 @@ jobs:
 
       - name: Layout audit (Windows)
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $branchName = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
           python scripts/check_layout.py --log main.log --pdf main.pdf --branch "$branchName"
