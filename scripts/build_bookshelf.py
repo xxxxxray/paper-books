@@ -103,15 +103,27 @@ def render_html(books, repo_url=""):
     }}
     * {{ box-sizing: border-box; }}
     html {{ background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }}
-    body {{ margin: 0; font-family: var(--sans); line-height: 1.55; background: var(--bg); }}
+    body {{ margin: 0; font-family: var(--sans); line-height: 1.55; background: var(--bg); overflow-x: hidden; }}
 
-    .page {{ max-width: 1120px; margin: 0 auto; padding: 3.25rem 1.75rem 5rem; }}
+    /* Fullscreen Dynamic Topology & Geometry Background */
+    #topoCanvas {{
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 0; pointer-events: none; display: block;
+    }}
+
+    .page {{
+      position: relative; z-index: 1;
+      width: min(94vw, 1480px); margin: 0 auto;
+      padding: 2.75rem 1.25rem 5rem;
+    }}
 
     /* Header */
     header {{
       display: flex; justify-content: space-between; align-items: flex-end;
-      flex-wrap: wrap; gap: 1.25rem; padding-bottom: 1.5rem;
+      flex-wrap: wrap; gap: 1.25rem; padding-bottom: 1.35rem;
       border-bottom: 1px solid var(--line-strong);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(4px);
     }}
     .brand h1 {{
       margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2;
@@ -129,7 +141,7 @@ def render_html(books, repo_url=""):
     /* Toolbar: Tabs + Search */
     .toolbar {{
       display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 1rem; padding: 1.25rem 0 2rem;
+      flex-wrap: wrap; gap: 1rem; padding: 1.15rem 0 1.85rem;
     }}
     .tabs {{ display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 1.4rem; }}
     .tab {{
@@ -146,26 +158,35 @@ def render_html(books, repo_url=""):
     .tab.active {{ color: var(--fg); font-weight: 600; }}
     .tab.active::after {{ transform: scaleX(1); }}
 
-    .search-box {{ position: relative; width: 220px; max-width: 100%; }}
+    .search-box {{ position: relative; width: 240px; max-width: 100%; }}
     .search-box input {{
-      width: 100%; border: none; border-bottom: 1px solid var(--line); background: transparent;
-      padding: 0.35rem 0; font-size: 0.86rem; color: var(--fg); outline: none;
-      font-family: var(--sans); transition: border-color 0.28s var(--ease);
+      width: 100%; border: none; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.72);
+      padding: 0.35rem 0.25rem; font-size: 0.86rem; color: var(--fg); outline: none;
+      font-family: var(--sans); transition: border-color 0.28s var(--ease), background 0.28s var(--ease);
     }}
     .search-box input::placeholder {{ color: var(--fg-3); }}
-    .search-box input:focus {{ border-bottom-color: var(--fg); }}
+    .search-box input:focus {{ border-bottom-color: var(--fg); background: #ffffff; }}
 
-    /* Swiss Gallery Grid */
+    /* Wide Swiss Gallery Grid */
     .grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-      gap: 2.6rem 2rem;
+      grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+      gap: 2.4rem 1.85rem;
     }}
 
     .book {{
       display: flex; flex-direction: column;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(3px);
+      padding: 0.75rem;
+      border: 1px solid rgba(229, 231, 235, 0.75);
       opacity: 0; transform: translateY(10px);
       animation: fadeUp 0.48s var(--ease) forwards;
+      transition: border-color 0.32s var(--ease), background 0.32s var(--ease);
+    }}
+    .book:hover {{
+      background: rgba(255, 255, 255, 0.96);
+      border-color: var(--fg);
     }}
     @keyframes fadeUp {{
       to {{ opacity: 1; transform: translateY(0); }}
@@ -194,7 +215,7 @@ def render_html(books, repo_url=""):
       transform: translateY(100%); opacity: 0;
       transition: transform 0.32s var(--ease), opacity 0.26s var(--ease);
     }}
-    .book:hover .cover-link {{ transform: translateY(-4px); border-color: var(--fg); }}
+    .book:hover .cover-link {{ transform: translateY(-3px); border-color: var(--fg); }}
     .book:hover .cover-link img {{ transform: scale(1.018); }}
     .book:hover .cover-overlay {{ transform: translateY(0); opacity: 1; }}
 
@@ -250,6 +271,7 @@ def render_html(books, repo_url=""):
   </style>
 </head>
 <body>
+  <canvas id="topoCanvas" aria-hidden="true"></canvas>
   <div class="page">
     <header>
       <div class="brand">
@@ -361,6 +383,277 @@ def render_html(books, repo_url=""):
 
     renderTabs();
     renderGrid();
+
+    /* === Interactive Topology & Geometry Canvas + Smooth Pointer Trail === */
+    (() => {{
+      const canvas = document.getElementById("topoCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      let W = 0, H = 0, dpr = 1;
+      let nodes = [];
+      let polys = [];
+      let pulses = [];
+      let trail = [];
+      const pointer = {{ x: -9999, y: -9999, vx: 0, vy: 0, active: false }};
+
+      function resize() {{
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.floor(W * dpr);
+        canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        initField();
+      }}
+
+      function initField() {{
+        const count = Math.max(36, Math.min(92, Math.floor((W * H) / 18000)));
+        nodes = Array.from({{ length: count }}, () => {{
+          const speed = 0.22 + Math.random() * 0.32;
+          const ang = Math.random() * Math.PI * 2;
+          return {{
+            x: Math.random() * W,
+            y: Math.random() * H,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            bvx: Math.cos(ang) * speed,
+            bvy: Math.sin(ang) * speed,
+            r: 1.2 + Math.random() * 1.4,
+            phase: Math.random() * Math.PI * 2
+          }};
+        }});
+        const polyCount = Math.max(5, Math.min(11, Math.floor(W / 170)));
+        polys = Array.from({{ length: polyCount }}, (_, i) => ({{
+          x: Math.random() * W,
+          y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 0.16,
+          vy: (Math.random() - 0.5) * 0.16,
+          sides: 3 + (i % 4),
+          radius: 34 + Math.random() * 56,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.0045
+        }}));
+      }}
+
+      function drawPolygon(cx, cy, r, sides, angle, strokeStyle, lineWidth) {{
+        ctx.beginPath();
+        for (let i = 0; i < sides; i++) {{
+          const a = angle + (i * Math.PI * 2) / sides;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }}
+        ctx.closePath();
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }}
+
+      window.addEventListener("pointermove", e => {{
+        pointer.vx = e.clientX - pointer.x;
+        pointer.vy = e.clientY - pointer.y;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.active = true;
+        trail.push({{ x: e.clientX, y: e.clientY, life: 1.0 }});
+        if (trail.length > 26) trail.shift();
+      }}, {{ passive: true }});
+
+      window.addEventListener("pointerleave", () => {{
+        pointer.active = false;
+      }});
+
+      window.addEventListener("pointerdown", e => {{
+        const cx = e.clientX, cy = e.clientY;
+        pulses.push({{
+          x: cx, y: cy, r: 8, maxR: Math.max(240, Math.min(W, H) * 0.42),
+          life: 1.0, sides: 3 + Math.floor(Math.random() * 4), angle: Math.random() * Math.PI
+        }});
+        for (const n of nodes) {{
+          const dx = n.x - cx, dy = n.y - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < 240) {{
+            const force = (1 - dist / 240) * 5.2;
+            n.vx += (dx / dist) * force;
+            n.vy += (dy / dist) * force;
+          }}
+        }}
+        for (const p of polys) {{
+          const dx = p.x - cx, dy = p.y - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < 300) {{
+            const force = (1 - dist / 300) * 1.8;
+            p.vx += (dx / dist) * force;
+            p.vy += (dy / dist) * force;
+            p.spin += (Math.random() - 0.5) * 0.02;
+          }}
+        }}
+      }}, {{ passive: true }});
+
+      function step() {{
+        ctx.clearRect(0, 0, W, H);
+        const linkDist = Math.min(185, Math.max(125, W * 0.13));
+        const pointerDist = 175;
+
+        // 1. Floating wireframe geometric polygons
+        for (const p of polys) {{
+          if (!reducedMotion) {{
+            p.x += p.vx;
+            p.y += p.vy;
+            p.angle += p.spin;
+            p.vx *= 0.992;
+            p.vy *= 0.992;
+            p.spin *= 0.994;
+            if (Math.abs(p.spin) < 0.0015) p.spin += (p.spin >= 0 ? 0.0002 : -0.0002);
+            if (p.x < -90) p.x = W + 90;
+            if (p.x > W + 90) p.x = -90;
+            if (p.y < -90) p.y = H + 90;
+            if (p.y > H + 90) p.y = -90;
+          }}
+          let alpha = 0.055;
+          if (pointer.active) {{
+            const d = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+            if (d < 220) {{
+              const k = 1 - d / 220;
+              alpha += k * 0.11;
+              if (!reducedMotion) p.angle += k * 0.012;
+            }}
+          }}
+          drawPolygon(p.x, p.y, p.radius, p.sides, p.angle, `rgba(17,17,17,${{alpha.toFixed(3)}})`, 0.9);
+          drawPolygon(p.x, p.y, p.radius * 0.52, p.sides, -p.angle * 1.2, `rgba(17,17,17,${{(alpha * 0.55).toFixed(3)}})`, 0.65);
+        }}
+
+        // 2. Update topology nodes
+        for (const n of nodes) {{
+          if (!reducedMotion) {{
+            if (pointer.active) {{
+              const dx = n.x - pointer.x, dy = n.y - pointer.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 1 && d < pointerDist) {{
+                const f = (1 - d / pointerDist) * 0.18;
+                n.vx += (dx / d) * f;
+                n.vy += (dy / d) * f;
+              }}
+            }}
+            n.vx += (n.bvx - n.vx) * 0.025;
+            n.vy += (n.bvy - n.vy) * 0.025;
+            n.x += n.vx;
+            n.y += n.vy;
+            if (n.x < 0 || n.x > W) {{ n.vx *= -1; n.bvx *= -1; n.x = Math.max(0, Math.min(W, n.x)); }}
+            if (n.y < 0 || n.y > H) {{ n.vy *= -1; n.bvy *= -1; n.y = Math.max(0, Math.min(H, n.y)); }}
+          }}
+        }}
+
+        // 3. Topology edges & subtle triangular facets
+        for (let i = 0; i < nodes.length; i++) {{
+          const a = nodes[i];
+          const near = [];
+          for (let j = i + 1; j < nodes.length; j++) {{
+            const b = nodes[j];
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (d < linkDist) {{
+              const t = 1 - d / linkDist;
+              let boost = 0;
+              if (pointer.active) {{
+                const md = Math.hypot((a.x + b.x) * 0.5 - pointer.x, (a.y + b.y) * 0.5 - pointer.y);
+                if (md < 180) boost = (1 - md / 180) * 0.16;
+              }}
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.11 + boost).toFixed(3)}})`;
+              ctx.lineWidth = 0.75;
+              ctx.stroke();
+              if (near.length < 2) near.push(b);
+            }}
+          }}
+          if (near.length === 2) {{
+            const d2 = Math.hypot(near[0].x - near[1].x, near[0].y - near[1].y);
+            if (d2 < linkDist * 0.92) {{
+              let fillAlpha = 0.014;
+              if (pointer.active) {{
+                const cx = (a.x + near[0].x + near[1].x) / 3;
+                const cy = (a.y + near[0].y + near[1].y) / 3;
+                const pd = Math.hypot(cx - pointer.x, cy - pointer.y);
+                if (pd < 190) fillAlpha += (1 - pd / 190) * 0.038;
+              }}
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(near[0].x, near[0].y);
+              ctx.lineTo(near[1].x, near[1].y);
+              ctx.closePath();
+              ctx.fillStyle = `rgba(17,17,17,${{fillAlpha.toFixed(3)}})`;
+              ctx.fill();
+            }}
+          }}
+        }}
+
+        // 4. Pointer magnetic tethers + nodes
+        for (const n of nodes) {{
+          let nodeAlpha = 0.2;
+          if (pointer.active) {{
+            const d = Math.hypot(n.x - pointer.x, n.y - pointer.y);
+            if (d < pointerDist) {{
+              const t = 1 - d / pointerDist;
+              nodeAlpha += t * 0.45;
+              ctx.beginPath();
+              ctx.moveTo(pointer.x, pointer.y);
+              ctx.lineTo(n.x, n.y);
+              ctx.strokeStyle = `rgba(17,17,17,${{(t * 0.24).toFixed(3)}})`;
+              ctx.lineWidth = 0.85;
+              ctx.stroke();
+            }}
+          }}
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(17,17,17,${{nodeAlpha.toFixed(3)}})`;
+          ctx.fill();
+        }}
+
+        // 5. Click geometric shockwaves
+        for (let i = pulses.length - 1; i >= 0; i--) {{
+          const p = pulses[i];
+          p.r += (p.maxR - p.r) * 0.085 + 2.2;
+          p.life -= 0.022;
+          p.angle += 0.015;
+          if (p.life <= 0) {{ pulses.splice(i, 1); continue; }}
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(17,17,17,${{(p.life * 0.26).toFixed(3)}})`;
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+          drawPolygon(p.x, p.y, p.r * 0.62, p.sides, p.angle, `rgba(17,17,17,${{(p.life * 0.18).toFixed(3)}})`, 0.8);
+        }}
+
+        // 6. Smooth tapering pointer ink trail
+        if (trail.length > 1) {{
+          for (let i = 1; i < trail.length; i++) {{
+            const p0 = trail[i - 1], p1 = trail[i];
+            const ratio = i / trail.length;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.strokeStyle = `rgba(17,17,17,${{(p1.life * ratio * 0.34).toFixed(3)}})`;
+            ctx.lineWidth = Math.max(0.5, ratio * 2.1);
+            ctx.lineCap = "round";
+            ctx.stroke();
+          }}
+        }}
+        for (let i = trail.length - 1; i >= 0; i--) {{
+          trail[i].life -= 0.055;
+          if (trail[i].life <= 0) trail.splice(i, 1);
+        }}
+
+        if (!reducedMotion) requestAnimationFrame(step);
+      }}
+
+      resize();
+      window.addEventListener("resize", resize);
+      step();
+    }})();
   </script>
 </body>
 </html>
