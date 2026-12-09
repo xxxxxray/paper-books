@@ -24,4 +24,15 @@ xelatex -interaction=nonstopmode main.tex
 echo "[4/4] 第三次 XeLaTeX 编译（收敛页码）..."
 xelatex -interaction=nonstopmode main.tex
 
+# 按需补跑：若页码/交叉引用仍未稳定，最多再编译 2 次
+MAX_EXTRA=2
+for ((i = 1; i <= MAX_EXTRA; i++)); do
+  if grep -qE "Rerun to get|Please rerun LaTeX" main.log; then
+    echo "[补跑 $i/$MAX_EXTRA] 交叉引用尚未稳定，再编译一次..."
+    xelatex -interaction=nonstopmode main.tex
+  else
+    break
+  fi
+done
+
 echo "编译完成：$SCRIPT_DIR/main.pdf"
