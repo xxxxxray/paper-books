@@ -13,12 +13,33 @@ on:
       - 'build.ps1'
       - '.github/workflows/build.yml'
   pull_request:
+    paths:
+      - '**.tex'
+      - '**.cls'
+      - '**.bib'
+      - 'figure/**'
+      - 'figures/**'
+      - 'preamble/**'
+      - 'build.sh'
+      - 'build.ps1'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
+
+# 只读权限即可完成编译与上传 artifact
+permissions:
+  contents: read
+
+# 按“分支名”分组：同一分支的 push 与 pull_request 事件共用一组，
+# 后触发的会取消先触发的，避免同一提交跑两遍（4 个 job）；连续推送时也只保留最新一次
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   build-linux:
     name: Build on Linux
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,6 +57,13 @@ jobs:
             texlive/texlive:latest \
             ./build.sh
 
+      - name: Check unresolved references / citations
+        run: |
+          if grep -nE "undefined references|Citation .* undefined|Rerun to get|Please \(re\)run Biber" main.log; then
+            echo "::error::main.log 中存在未解析的引用/文献或未收敛的交叉引用"
+            exit 1
+          fi
+
       - name: Upload Linux PDF
         uses: actions/upload-artifact@v4
         with:
@@ -43,9 +71,20 @@ jobs:
           path: main.pdf
           if-no-files-found: error
 
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-linux-${{ github.run_id }}
+          path: |
+            main.log
+            main.blg
+          if-no-files-found: ignore
+
   build-windows:
     name: Build on Windows
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -92,9 +131,29 @@ jobs:
         shell: powershell
         run: .\build.ps1
 
+      - name: Check unresolved references / citations
+        shell: powershell
+        run: |
+          $hits = Select-String -Path main.log -Pattern 'undefined references','Citation .* undefined','Rerun to get','Please \(re\)run Biber'
+          if ($hits) {
+            $hits | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line)" }
+            Write-Host "::error::main.log 中存在未解析的引用/文献或未收敛的交叉引用"
+            exit 1
+          }
+
       - name: Upload Windows PDF
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: main.pdf
           if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-windows-${{ github.run_id }}
+          path: |
+            main.log
+            main.blg
+          if-no-files-found: ignore

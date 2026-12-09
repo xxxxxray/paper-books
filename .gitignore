@@ -32,6 +32,9 @@ _minted-*/
 /main.pdf
 preview.*
 
+# CI 在英文 Windows Runner 上临时生成的 ctex 字体回退配置（本地不应存在）
+ctexopts.cfg
+
 # 本地原始论文与大体积参考资料（避免二进制污染仓库历史）
 refs/
 papers/*.pdf
