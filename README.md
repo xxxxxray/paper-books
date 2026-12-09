@@ -1,32 +1,51 @@
 # paper-books
 
-基于 ElegantBook + XeLaTeX 的论文精读讲义仓库。采用**一论文一分支**模式，将前沿论文的数学底座、逐步推导、工程直觉与自测习题整理为可复现编译的中文讲义。
+基于 ElegantBook + XeLaTeX 的跨论文精读讲义模板与知识库。采用 **`main` 纯净模板 + `paper/<name>` 独立分支 + `git worktree` 多目录并行** 模式，将任意前沿论文的数学底座、逐步推导、工程直觉与自测习题整理为可复现编译的黑白灰学术讲义。
 
-## 分支约定
+## 分支与 Worktree 工作流
 
-- `paper/<name>`：各篇论文的独立精读分支（当前分支：`paper/fast-livo`，对应 FAST-LIVO 与状态估计基础讲义）。
-- 后续写作与排版规范成熟后，将抽离纯净的 `main` 分支作为跨论文复用的模板底座。
+- **`main`（本分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、`WRITING_SPEC.md` 与最小可编译示例（`chapters/ch01-demo.tex`）。
+- **`paper/<name>`**：各篇论文的独立精读分支（例如 `paper/fast-livo`）。
+
+### 开启一篇新论文（推荐用 `git worktree`）
+
+在任一工作目录中，直接基于 `main` 检出独立文件夹与新分支，无需来回切换分支：
+
+```powershell
+# 例如新建一篇 3DGS 论文精读工作区
+git worktree add ../paper-books-3dgs -b paper/3dgs main
+```
+
+查看当前所有工作区与清理已完成的工作区：
+
+```powershell
+git worktree list
+git worktree remove ../paper-books-3dgs
+```
+
+> 后续如果在 `main` 分支优化了卡片样式、脚本或排版规范，各论文分支可通过 `git merge main` 或 `git cherry-pick` 同步模板升级。
 
 ## 目录结构
 
 ```text
 .
-├── main.tex               # 主入口文件与封面元信息
+├── main.tex               # 主入口文件、封面元信息与全局排版基线
 ├── elegantbook.cls        # ElegantBook 模板类
 ├── build.ps1              # Windows 一键完整编译脚本（XeLaTeX + Biber）
 ├── build.sh               # Linux / macOS 一键完整编译脚本（XeLaTeX + Biber）
 ├── reference.bib          # 参考文献数据库
 ├── WRITING_SPEC.md        # 讲义写作、符号、图表与排版约束规范
-├── LEARNING_MAP.md        # 知识依赖图与掌握度追踪表
-├── preamble/              # 自定义教案卡片、数学宏、表格与 TikZ 统一样式
-├── chapters/              # 各章正文 .tex 源文件
+├── LEARNING_MAP.md        # L0–L5 知识依赖图与掌握度追踪表
+├── preamble/              # 自定义原子浮动卡片、通用数学宏、三线表与 TikZ 样式
+├── chapters/              # 各章正文 .tex 源文件（默认附 ch01-demo.tex 最小示例）
 ├── figures/               # TikZ 矢量源码（figures/tikz/）与数值曲线图（figures/plots/）
+├── scripts/               # Python 数值仿真与绘图脚本
 └── figure/                # 封面与徽标静态资源
 ```
 
 ## 本地编译
 
-需要安装 TeX Live 或 MiKTeX（包含 `xelatex`、`biber` 与中文字体支持）。脚本将依次执行 `xelatex -> biber -> xelatex -> xelatex`，在根目录生成 `main.pdf`（已加入 `.gitignore`，不纳入版本控制）。
+需要安装 TeX Live（推荐）或 MiKTeX（包含 `xelatex`、`biber` 与中文字体支持）。脚本将依次执行 `xelatex -> biber -> xelatex -> xelatex`（按需自动补跑收敛页码），生成 `main.pdf`（已加入 `.gitignore`）。
 
 ### Windows (PowerShell)
 
@@ -49,5 +68,3 @@ sudo apt install -y texlive-xetex texlive-lang-chinese texlive-latex-extra \
 ```bash
 ./build.sh
 ```
-
-> 提示：切换论文分支后，本地残留的 `main.pdf` 与 `*.aux` 属于未追踪文件，重新执行编译脚本即可刷新为当前分支的讲义。

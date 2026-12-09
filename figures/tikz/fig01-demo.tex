@@ -1,0 +1,20 @@
+\begin{tikzpicture}[
+  node distance=1.4cm and 1.1cm,
+  box/.style={
+    rectangle, draw=black, line width=0.8pt, rounded corners=1.5pt,
+    minimum width=2.4cm, minimum height=0.9cm, align=center, font=\small, fill=white
+  },
+  accent/.style={box, fill=black!6, line width=1pt},
+  arr/.style={-{Stealth[length=2.2mm,width=1.5mm]}, line width=0.85pt, draw=black}
+]
+  \node[box]    (in)   {输入观测\\$\bm{z}_k$};
+  \node[accent] (mod)  [right=of in]   {核心数学模型\\$f(\bm{x}, \bm{z}_k)$};
+  \node[box]    (opt)  [right=of mod]  {迭代求解器\\$\argmin J(\bm{x})$};
+  \node[accent] (out)  [right=of opt]  {输出估计\\$\xhat_k$};
+
+  \draw[arr] (in)  -- (mod);
+  \draw[arr] (mod) -- (opt);
+  \draw[arr] (opt) -- (out);
+  \draw[arr, dashed] (out.south) -- ++(0,-0.55) -| (mod.south)
+    node[pos=0.25, below, font=\scriptsize] {状态反馈与迭代更新};
+\end{tikzpicture}
