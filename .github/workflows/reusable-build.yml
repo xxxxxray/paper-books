@@ -1,0 +1,220 @@
+name: Reusable LaTeX Build, Audit & Bookshelf
+
+on:
+  workflow_call:
+
+# 所有核心编译、排版体检与书架发布逻辑唯一在 main 分支维护；
+# 各 paper/* 分支仅通过薄壳 build.yml 调用本工作流，无需重复维护 CI。
+
+jobs:
+  build-linux:
+    name: Build & Audit (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+
+      - name: Checkout canonical CI scripts from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _ci_tools
+          sparse-checkout: |
+            scripts/check_layout.py
+
+      - name: Prepare artifact name
+        run: |
+          SAFE_REF="${GITHUB_REF_NAME//\//-}"
+          echo "ARTIFACT_NAME=main-pdf-linux-${SAFE_REF}" >> "$GITHUB_ENV"
+
+      - name: Compile main.pdf via TeX Live container
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            texlive/texlive:latest \
+            ./build.sh
+
+      - name: Layout audit & Job Summary report
+        run: |
+          python3 -m pip install --quiet pymupdf
+          python3 _ci_tools/scripts/check_layout.py \
+            --log main.log \
+            --pdf main.pdf \
+            --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+
+      - name: Upload Linux PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: main.pdf
+          if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-linux-${{ github.run_id }}
+          path: |
+            main.log
+            main.blg
+          if-no-files-found: ignore
+
+  # 双平台提速策略：paper/* 日常 push 仅跑快的 Linux；
+  # 在 main 模板变动、PR、打标签或手动触发时再跑 Windows 兼容验证
+  build-windows:
+    name: Build & Verify (Windows)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+
+      - name: Checkout canonical CI scripts from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _ci_tools
+          sparse-checkout: |
+            scripts/check_layout.py
+
+      - name: Install TeX Live (cached)
+        uses: zauguin/install-texlive@v4
+        with:
+          packages: |
+            scheme-medium
+            collection-xetex
+            collection-langchinese
+            collection-bibtexextra
+            collection-fontsrecommended
+            collection-latexextra
+            collection-pictures
+            collection-mathscience
+            biber
+            fandol
+            newtx
+            adforn
+            manfnt
+            bbding
+            esint
+
+      - name: Prepare artifact name & CJK font fallback on English runner
+        shell: pwsh
+        run: |
+          $safeRef = $env:GITHUB_REF_NAME -replace '/', '-'
+          "ARTIFACT_NAME=main-pdf-windows-$safeRef" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          $hasKai = Test-Path "C:\Windows\Fonts\simkai.ttf"
+          $hasFang = Test-Path "C:\Windows\Fonts\simfang.ttf"
+          if (-not ($hasKai -and $hasFang)) {
+            Write-Host "Chinese Windows fonts not found; enabling Fandol fontset for CI..."
+            @(
+              "\ExplSyntaxOn"
+              "\keys_set:nn { ctex / option } { fontset = fandol }"
+              "\ExplSyntaxOff"
+            ) | Set-Content -Path "ctexopts.cfg" -Encoding ascii
+          }
+
+      - name: Compile main.pdf via build.ps1
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Layout audit (Windows)
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $branchName = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
+          python _ci_tools/scripts/check_layout.py --log main.log --pdf main.pdf --branch "$branchName"
+
+      - name: Upload Windows PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: main.pdf
+          if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-windows-${{ github.run_id }}
+          path: |
+            main.log
+            main.blg
+          if-no-files-found: ignore
+
+  # 自动增量更新 GitHub Pages 个人论文精读书架（仅 paper/* 分支触发）
+  publish-pages:
+    name: Update GitHub Pages Bookshelf
+    needs: build-linux
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/paper/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages-bookshelf-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+
+      - name: Checkout canonical bookshelf builder from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _ci_tools
+          sparse-checkout: |
+            scripts/build_bookshelf.py
+
+      - name: Download compiled PDF
+        uses: actions/download-artifact@v4
+        with:
+          pattern: main-pdf-linux-*
+          merge-multiple: true
+
+      - name: Checkout or initialize gh-pages
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages:gh-pages
+            git worktree add _site gh-pages
+          else
+            mkdir -p _site
+            git -C _site init -b gh-pages
+          fi
+
+      - name: Update bookshelf metadata & index.html
+        run: |
+          python3 -m pip install --quiet pymupdf
+          SLUG="${GITHUB_REF_NAME#paper/}"
+          SLUG="${SLUG//\//-}"
+          python3 _ci_tools/scripts/build_bookshelf.py \
+            --site-dir _site \
+            --slug "$SLUG" \
+            --branch "$GITHUB_REF_NAME" \
+            --pdf main.pdf \
+            --tex main.tex \
+            --learning-map LEARNING_MAP.md \
+            --commit "$GITHUB_SHA" \
+            --repo-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+
+      - name: Commit & push gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd _site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git commit -m "docs(pages): update ${GITHUB_REF_NAME} (${GITHUB_SHA::7})"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
