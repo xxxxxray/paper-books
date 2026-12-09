@@ -138,7 +138,9 @@ jobs:
 
       - name: Layout audit (Windows)
         shell: pwsh
-        run: python scripts/check_layout.py --log main.log --pdf main.pdf --branch "$($env:GITHUB_HEAD_REF ? $env:GITHUB_HEAD_REF : $env:GITHUB_REF_NAME)"
+        run: |
+          $branchName = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
+          python scripts/check_layout.py --log main.log --pdf main.pdf --branch "$branchName"
 
       - name: Upload Windows PDF
         uses: actions/upload-artifact@v4
