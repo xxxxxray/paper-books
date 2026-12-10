@@ -35,9 +35,10 @@ preview.*
 # CI 在英文 Windows Runner 上临时生成的 ctex 字体回退配置（本地不应存在）
 ctexopts.cfg
 
-# 本地原始论文与大体积参考资料（避免二进制污染仓库历史）
+# 本地原始论文、临时选图索引与大体积参考资料（避免污染仓库历史）
 refs/
 papers/*.pdf
+figures/paper/index.md
 
 # Python 绘图脚本缓存与虚拟环境
 __pycache__/

@@ -54,7 +54,7 @@
 ## Branches & Workflow
 
 - **`main` (this branch)**: Clean template foundation containing shared styling, math macros, build scripts, [`WRITING_SPEC.md`](./WRITING_SPEC.md), centralized CI, and a minimal compilable example (`chapters/ch01-demo.tex`).
-- **`paper/<name>`**: Dedicated reading-note branches per paper (e.g., `paper/fast-livo`). Pushing triggers automated TeX builds, layout audits, and incremental GitHub Pages bookshelf updates; pull template upgrades anytime via `git merge main` or `git cherry-pick`.
+- **`paper/<name>` or `paper/<domain>/<name>`**: Dedicated reading-note branches per paper (e.g., `paper/fast-livo`). Using two-level naming (e.g., `paper/slam/fast-livo`, `paper/cv/3dgs`) automatically groups volumes by `<domain>` tab on the online bookshelf. Pushing triggers centralized CI from `main` (no CI/script syncing needed; to pull styling updates selectively, use `git checkout main -- preamble/...` — **never run `git merge main` into a paper branch**).
 
 ---
 
@@ -65,8 +65,11 @@
 From the bare + worktree root directory, create a worktree branched from `main`:
 
 ```powershell
-# Example: create a reading workspace for a 3DGS paper
+# Single-level branch example:
 git worktree add paper/3dgs -b paper/3dgs main
+
+# Two-level domain-grouped example (auto-grouped under the "cv" bookshelf tab):
+git worktree add paper/cv/3dgs -b paper/cv/3dgs main
 ```
 
 ### 2. Extract Original Paper Figures (Optional)

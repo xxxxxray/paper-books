@@ -47,6 +47,27 @@ def check_log(log_path, overfull_threshold=5.0):
     return unresolved, overfulls, len(lines)
 
 
+def _extract_caption_text(block):
+    """通过花括号配对提取完整的 \\caption{...} 内容，避免内部嵌套 \\textbf{} / \\cite{} 截断。"""
+    m = re.search(r"\\caption(?:\[[^\]]*\])?\{", block)
+    if not m:
+        return None
+    start = m.end()
+    depth = 1
+    i = start
+    while i < len(block) and depth > 0:
+        ch = block[i]
+        if ch == "\\" and i + 1 < len(block):
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        i += 1
+    return block[start : i - 1] if depth == 0 else block[start:]
+
+
 def check_spec_rules(chapters_dir="chapters"):
     warnings = []
     tex_files = sorted(glob.glob(os.path.join(chapters_dir, "*.tex")))
@@ -64,16 +85,16 @@ def check_spec_rules(chapters_dir="chapters"):
                 warnings.append(f"`{rel}:{i}` 禁止使用 `[H]` 强制原地浮动")
             if re.search(r"\\newpage\b", stripped):
                 warnings.append(f"`{rel}:{i}` 禁止在正文滥用 `\\newpage` 硬分页")
-            if re.search(r"\bbreakable\b", stripped) and "breakable" in stripped:
-                if "breakablebox" not in stripped:
-                    warnings.append(f"`{rel}:{i}` 禁止对教学框局部启用 `breakable`")
+            # 仅匹配 tcolorbox 选项语法，避免误报正文中对 breakable 一词的文字说明
+            if re.search(r"\\tcbset\{[^}]*\bbreakable\b|\\begin\{(paperbox|prereq|intuition|abstraction|algobox|notebox)\}\[[^\]]*\bbreakable\b", stripped):
+                warnings.append(f"`{rel}:{i}` 禁止对教学框启用 `breakable`")
 
-        # 检查每个含 \paperfig 的 figure 环境是否在 \caption 中标注出处
+        # 检查每个含 \paperfig 的 figure 环境是否在完整 \caption 中标注出处
         for m in re.finditer(r"\\begin\{figure\}.*?\\end\{figure\}", content, flags=re.S):
             block = m.group(0)
             if r"\paperfig" in block:
-                cap = re.search(r"\\caption\{(.*?)\}", block, flags=re.S)
-                if not cap or ("摘自原论文" not in cap.group(1) and r"\cite" not in cap.group(1)):
+                cap_text = _extract_caption_text(block) or ""
+                if "摘自原论文" not in cap_text and r"\cite" not in cap_text:
                     line_no = content[: m.start()].count("\n") + 1
                     warnings.append(f"`{rel}:{line_no}` 使用 `\\paperfig` 但 `\\caption` 未注明原论文出处")
 

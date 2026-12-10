@@ -54,7 +54,7 @@
 ## 分支与工作流
 
 - **`main`（当前分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、[`WRITING_SPEC.md`](./WRITING_SPEC.md)、集中式 CI 与最小可编译示例（`chapters/ch01-demo.tex`）。
-- **`paper/<name>`**：各篇论文的独立精读分支（例如 `paper/fast-livo`）；推送后由 CI 自动完成编译、排版体检与在线书架增量发布，可随时通过 `git merge main` 或 `git cherry-pick` 同步模板升级。
+- **`paper/<name>` 或 `paper/<领域>/<name>`**：各篇论文的独立精读分支（如 `paper/fast-livo`）；采用两级命名（如 `paper/slam/fast-livo`、`paper/cv/3dgs`）时，在线书架会自动按 `<领域>` 归类为不同分类 Tab。推送后由 `main` 集中式 CI 自动完成编译、排版体检与书架发布（CI 与脚本无需跨分支同步；若需同步样式/宏请用 `git checkout main -- preamble/...` 精准拉取，**严禁对论文分支执行 `git merge main`**）。
 
 ---
 
@@ -65,8 +65,11 @@
 在 Bare + Worktree 根目录下直接基于 `main` 创建与分支同名的工作目录：
 
 ```powershell
-# 示例：新建一篇 3DGS 论文精读工作区
+# 一级命名示例：
 git worktree add paper/3dgs -b paper/3dgs main
+
+# 两级按领域分组示例（在线书架自动归入 cv 分类 Tab）：
+git worktree add paper/cv/3dgs -b paper/cv/3dgs main
 ```
 
 ### 2. 提取论文高清原图（可选）
