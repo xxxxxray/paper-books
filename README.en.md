@@ -33,6 +33,8 @@
   <a href="./WRITING_SPEC.md">Writing Spec</a>
   &nbsp;·&nbsp;
   <a href="./LEARNING_MAP.md">Learning Map</a>
+  &nbsp;·&nbsp;
+  <a href="./AGENTS.md">Agent Guide</a>
 </p>
 
 </div>
@@ -55,6 +57,7 @@
 
 - **`main` (this branch)**: Clean template foundation containing shared styling, math macros, build scripts, [`WRITING_SPEC.md`](./WRITING_SPEC.md), centralized CI, and a minimal compilable example (`chapters/ch01-demo.tex`).
 - **`paper/<name>` or `paper/<domain>/<name>`**: Dedicated reading-note branches per paper (e.g., `paper/fast-livo`). Using two-level naming (e.g., `paper/slam/fast-livo`, `paper/cv/3dgs`) automatically groups volumes by `<domain>` tab on the online bookshelf. Pushing triggers centralized CI from `main` (no CI/script syncing needed; to pull styling updates selectively, use `git checkout main -- preamble/...` — **never run `git merge main` into a paper branch**).
+- **Working with Coding Agents**: [`AGENTS.md`](./AGENTS.md) at the repo root (referenced by `CLAUDE.md` for Claude Code) is auto-loaded by mainstream coding agents and defines how to dissect a paper, how to diagnose and record the reader's understanding, and the agent's behavioral boundaries. Just open a paper worktree and ask the agent to "read arXiv:xxxx.xxxxx with me".
 
 ---
 
@@ -126,8 +129,8 @@ python scripts/check_layout.py --log main.log --pdf main.pdf
 # List all active worktrees
 git worktree list
 
-# Sync template updates from main inside a paper worktree
-git merge main
+# Selectively sync styling/macro updates from main inside a paper worktree (never run git merge main)
+git checkout main -- preamble/
 
 # Remove a finished worktree (keeps the remote branch intact)
 git worktree remove paper/3dgs
