@@ -33,6 +33,8 @@
   <a href="./WRITING_SPEC.md">写作规范</a>
   &nbsp;·&nbsp;
   <a href="./LEARNING_MAP.md">知识图谱</a>
+  &nbsp;·&nbsp;
+  <a href="./AGENTS.md">Agent 指南</a>
 </p>
 
 </div>
@@ -55,6 +57,7 @@
 
 - **`main`（当前分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、[`WRITING_SPEC.md`](./WRITING_SPEC.md)、集中式 CI 与最小可编译示例（`chapters/ch01-demo.tex`）。
 - **`paper/<name>` 或 `paper/<领域>/<name>`**：各篇论文的独立精读分支（如 `paper/fast-livo`）；采用两级命名（如 `paper/slam/fast-livo`、`paper/cv/3dgs`）时，在线书架会自动按 `<领域>` 归类为不同分类 Tab。推送后由 `main` 集中式 CI 自动完成编译、排版体检与书架发布（CI 与脚本无需跨分支同步；若需同步样式/宏请用 `git checkout main -- preamble/...` 精准拉取，**严禁对论文分支执行 `git merge main`**）。
+- **配合 Coding Agent 使用**：仓库根目录的 [`AGENTS.md`](./AGENTS.md)（Claude Code 经 `CLAUDE.md` 引用）会被主流 Coding Agent 自动加载，规定了论文解析主线、用户知识点诊断与掌握度记录方式，以及 Agent 的行为边界；直接在论文工作区内对 Agent 说「帮我精读 arXiv:xxxx.xxxxx」即可开始。
 
 ---
 
@@ -126,8 +129,8 @@ python scripts/check_layout.py --log main.log --pdf main.pdf
 # 查看当前所有工作区
 git worktree list
 
-# 在某篇论文工作区内同步 main 模板更新
-git merge main
+# 在某篇论文工作区内精准同步 main 的样式/宏更新（严禁执行 git merge main）
+git checkout main -- preamble/
 
 # 清理已完成的工作区（不会删除远程分支）
 git worktree remove paper/3dgs
