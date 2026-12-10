@@ -1,69 +1,104 @@
-# PAPER-BOOKS
+<div align="center">
 
-基于 ElegantBook + XeLaTeX 的跨论文精读讲义模板与知识库。采用 **`main` 纯净模板 + `paper/<name>` 独立分支 + `git worktree` 多目录并行** 模式，将任意前沿论文的数学底座、逐步推导、工程直觉与自测习题整理为可复现编译的黑白灰学术讲义。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/logo-light.svg">
+  <img alt="PAPER-BOOKS" src=".github/assets/logo-light.svg" width="340">
+</picture>
 
-## 分支与 Worktree 工作流
+<br/>
 
-- **`main`（本分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、`WRITING_SPEC.md` 与最小可编译示例（`chapters/ch01-demo.tex`）。
-- **`paper/<name>`**：各篇论文的独立精读分支（例如 `paper/fast-livo`）。
+**简体中文** · [English](./README.en.md)
 
-### 开启一篇新论文（Bare + Worktree 工作流）
+<p>
+  <a href="https://github.com/xxxxxray/paper-books/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/xxxxxray/paper-books/build.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/xxxxxray/paper-books/commits/main"><img src="https://img.shields.io/github/last-commit/xxxxxray/paper-books?style=flat&logo=github&logoColor=white&label=Last%20Commit" alt="Last Commit"></a>
+  <img src="https://img.shields.io/badge/XeLaTeX-008080?style=flat&logo=latex&logoColor=white" alt="XeLaTeX">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Git%20Worktree-F05032?style=flat&logo=git&logoColor=white" alt="Git Worktree">
+</p>
 
-在 `paper-books` 根目录下直接基于 `main` 创建与分支同名的 worktree 文件夹，无需来回切换分支：
+<p>
+  基于 <strong>ElegantBook + XeLaTeX</strong> 的跨论文精读讲义模板与知识库。<br/>
+  采用 <code>main</code> 纯净模板 + <code>paper/&lt;name&gt;</code> 独立分支 + <code>git worktree</code> 多目录并行模式，将前沿论文的数学底座、逐步推导、工程直觉与自测习题沉淀为可复现编译的黑白灰学术讲义。
+</p>
+
+<p>
+  <a href="https://xxxxxray.github.io/paper-books/"><strong>在线书架 ↗</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#快速开始">快速开始</a>
+  &nbsp;·&nbsp;
+  <a href="#分支与工作流">分支与工作流</a>
+  &nbsp;·&nbsp;
+  <a href="./WRITING_SPEC.md">写作规范</a>
+  &nbsp;·&nbsp;
+  <a href="./LEARNING_MAP.md">知识图谱</a>
+</p>
+
+</div>
+
+---
+
+## 核心特性
+
+| 维度 | 说明 |
+| :--- | :--- |
+| **多论文并行架构** | `main` 仅维护纯净模板与通用基线；每篇论文独占 `paper/<name>` 分支，配合 `git worktree` 多目录并行写作，无需反复切换分支。 |
+| **黑白灰学术排版** | 基于 ElegantBook 与 XeLaTeX，内置原子浮动卡片、统一数学宏、三线表与 TikZ 样式，全套规范沉淀于 [`WRITING_SPEC.md`](./WRITING_SPEC.md)。 |
+| **无损论文原图提取** | [`scripts/extract_paper_images.py`](./scripts/extract_paper_images.py) 支持从 arXiv 源码、公开 PDF URL 或本地 PDF 批量提取高清候选图（保留单页矢量 `.pdf`），自动生成索引与 `\paperfig` 片段。 |
+| **自动化编译与排版体检** | 集中式 CI 自动执行 TeX Live 编译、TruffleHog 密钥扫描与 [`scripts/check_layout.py`](./scripts/check_layout.py) 体检（交叉引用、Overfull、规范静态扫描、页底留白），并在 PR 自动汇总报告。 |
+| **增量式在线书架** | 推送 `paper/*` 分支后自动渲染 PDF 首页封面，结合 [`LEARNING_MAP.md`](./LEARNING_MAP.md) 的 L0–L5 掌握度追踪，增量更新至 [GitHub Pages 在线书架](https://xxxxxray.github.io/paper-books/)。 |
+
+---
+
+## 分支与工作流
+
+- **`main`（当前分支）**：纯净模板底座，仅维护通用样式、数学宏基线、编译脚本、[`WRITING_SPEC.md`](./WRITING_SPEC.md)、集中式 CI 与最小可编译示例（`chapters/ch01-demo.tex`）。
+- **`paper/<name>`**：各篇论文的独立精读分支（例如 `paper/fast-livo`）；推送后由 CI 自动完成编译、排版体检与在线书架增量发布，可随时通过 `git merge main` 或 `git cherry-pick` 同步模板升级。
+
+---
+
+## 快速开始
+
+### 1. 开启一篇新论文工作区
+
+在 Bare + Worktree 根目录下直接基于 `main` 创建与分支同名的工作目录：
 
 ```powershell
-# 在 paper-books 根目录执行，例如新建一篇 3DGS 论文精读工作区
+# 示例：新建一篇 3DGS 论文精读工作区
 git worktree add paper/3dgs -b paper/3dgs main
 ```
 
-查看当前所有工作区与清理已完成的工作区：
+### 2. 提取论文高清原图（可选）
 
-```powershell
-git worktree list
-git worktree remove paper/3dgs
-```
-
-> 后续如果在 `main` 分支优化了卡片样式、脚本或排版规范，各论文分支可通过 `git merge main` 或 `git cherry-pick` 同步模板升级。
-
-## 目录结构
-
-```text
-.
-├── main.tex               # 主入口文件、封面元信息与全局排版基线
-├── elegantbook.cls        # ElegantBook 模板类
-├── build.ps1              # Windows 一键完整编译脚本（XeLaTeX + Biber）
-├── build.sh               # Linux / macOS 一键完整编译脚本（XeLaTeX + Biber）
-├── reference.bib          # 参考文献数据库
-├── WRITING_SPEC.md        # 讲义写作、符号、图表与排版约束规范
-├── LEARNING_MAP.md        # L0–L5 知识依赖图与掌握度追踪表
-├── preamble/              # 自定义原子浮动卡片、通用数学宏、三线表与 TikZ 样式
-├── chapters/              # 各章正文 .tex 源文件（默认附 ch01-demo.tex 最小示例）
-├── figures/               # TikZ 矢量图（tikz/）、Python 曲线图（plots/）与精选论文原图（paper/）
-├── scripts/               # 论文原图提取脚本（extract_paper_images.py）与数值绘图脚本
-└── figure/                # 封面与徽标静态资源
-```
-
-## 提取论文原图
-
-开启新论文分支后，可一键从 arXiv 源码、公开 PDF URL 或本地 PDF 提取高清候选原图（单页矢量 `.pdf` 原样保留），并自动生成带 `\paperfig` 代码片段的索引 `figures/paper/index.md`：
+进入新论文工作区后，一键从 arXiv ID、公开 PDF 链接或本地 PDF 提取高清原图，并生成 `figures/paper/index.md`：
 
 ```powershell
 python scripts/extract_paper_images.py 2203.00893
-# 或传入本地 PDF：
+# 或传入本地 PDF
 python scripts/extract_paper_images.py path/to/paper.pdf
 ```
 
-## 本地编译
+### 3. 本地编译
 
-需要安装 TeX Live（推荐）或 MiKTeX（包含 `xelatex`、`biber` 与中文字体支持）。脚本将依次执行 `xelatex -> biber -> xelatex -> xelatex`（按需自动补跑收敛页码），生成 `main.pdf`（已加入 `.gitignore`）。
-
-### Windows (PowerShell)
+需要安装 **TeX Live**（推荐）或 **MiKTeX**（含 `xelatex`、`biber` 与中文字体支持）。脚本将自动执行 `xelatex → biber → xelatex → xelatex` 并收敛页码，生成 `main.pdf`（已加入 `.gitignore`）。
 
 ```powershell
+# Windows (PowerShell)
 .\build.ps1
 ```
 
-### Linux / macOS
+```bash
+# Linux / macOS
+./build.sh
+```
+
+---
+
+## 进阶参考
+
+<details>
+<summary><strong>Linux 依赖安装与本地排版体检</strong></summary>
 
 Ubuntu / Debian 可先安装基础依赖（或直接安装 `texlive-full`）：
 
@@ -73,8 +108,26 @@ sudo apt install -y texlive-xetex texlive-lang-chinese texlive-latex-extra \
   texlive-fonts-extra texlive-bibtex-extra texlive-science biber
 ```
 
-在仓库根目录执行：
+编译完成后，可在本地运行与 CI 一致的排版体检脚本（安装 `pymupdf` 后可额外统计总页数与页底留白）：
 
 ```bash
-./build.sh
+python scripts/check_layout.py --log main.log --pdf main.pdf
 ```
+
+</details>
+
+<details>
+<summary><strong>Worktree 日常维护命令</strong></summary>
+
+```powershell
+# 查看当前所有工作区
+git worktree list
+
+# 在某篇论文工作区内同步 main 模板更新
+git merge main
+
+# 清理已完成的工作区（不会删除远程分支）
+git worktree remove paper/3dgs
+```
+
+</details>
