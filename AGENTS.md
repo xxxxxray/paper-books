@@ -112,7 +112,7 @@
 补充约定：
 
 - **遇到无法确认的事就停下**：看不到原文、公式推不通、源码与论文对不上时，向用户说明情况，不要猜一个答案继续往下写；
-- **改动 `.tex` 后必须自检**：编译通过、`check_layout.py` 无未解析引用且无新增违禁写法，才可交付；
+- **改动 `.tex` 或自绘图表后必须自检**：编译通过、`check_layout.py` 无未解析引用且无新增违禁写法，才可交付；**凡新增或修改 TikZ / Python 自绘图表，必须额外运行 `python scripts/render_figures.py --pdf main.pdf` 导出 PNG 并亲自逐张查看渲染图像**，确认零穿框、零文字重叠、对齐整洁后方可交付；
 - **讲义是用户的**：Agent 提供解析和建议，内容取舍、学习节奏与掌握判定由用户决定。
 
 ---
@@ -125,4 +125,5 @@
 | 提取论文原图 | `python scripts/extract_paper_images.py <arXiv-ID / PDF>` |
 | 编译 | `.\build.ps1`（Windows） / `./build.sh`（Linux、macOS） |
 | 排版体检 | `python scripts/check_layout.py --log main.log --pdf main.pdf` |
+| 自绘图表视觉核验 | `python scripts/render_figures.py --pdf main.pdf` |
 | 从 main 同步规范与样式 | `git checkout main -- WRITING_SPEC.md preamble/<file>.tex` |
