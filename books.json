@@ -16,5 +16,23 @@
     },
     "commit": "57d1d28",
     "updated_at": "2026-12-09 20:24 CST"
+  },
+  {
+    "slug": "rl-ame-2",
+    "branch": "paper/rl/ame-2",
+    "group": "rl",
+    "title": "AME-2 论文精读讲义",
+    "subtitle": "基于注意力神经地图编码的敏捷泛化足式运动控制",
+    "pdf": "pdfs/rl-ame-2.pdf",
+    "cover": "covers/rl-ame-2.png",
+    "pages": 35,
+    "size_kb": 9879.8,
+    "learning": {
+      "total": 25,
+      "mastered": 1,
+      "understood": 1
+    },
+    "commit": "860fab5",
+    "updated_at": "2026-12-11 16:09 CST"
   }
 ]
