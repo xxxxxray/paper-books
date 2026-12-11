@@ -1,17 +1,17 @@
 \documentclass[lang=cn,newtx,10pt,scheme=chinese,color=black]{elegantbook}
 
 % ============================================================================
-% 封面与元信息（新建论文分支后按需修改）
+% 封面与元信息
 % ============================================================================
-\title{论文精读讲义模板}
-\subtitle{从数学底座、算法推导到工程直觉的系统教案}
+\title{AME-2 论文精读讲义}
+\subtitle{基于注意力神经地图编码的敏捷泛化足式运动控制}
 
-\author{学习与讲义笔记}
-\institute{自主研学与论文精读系列}
+\author{论文精读与基础补课笔记}
+\institute{自主研学与论文精读系列 · arXiv:2601.08485v3}
 \date{\today}
 \version{0.1}
-\bioinfo{核心定位}{论文解读 $\times$ 基础补课 $\times$ 教案演练}
-\extrainfo{不跳过推导，不悬空直觉：每一篇论文都拆解到能手推、能讲透、能复现。}
+\bioinfo{核心定位}{足式强化学习 $\times$ 神经高程建图 $\times$ 零基础前置补课}
+\extrainfo{从基础强化学习出发，补齐足式控制、注意力机制与不确定性建图地基，将 AME-2 拆解到能手推、能讲透、能复现。}
 
 \setcounter{tocdepth}{3}
 
@@ -61,14 +61,14 @@
 \chapter*{讲义体例与阅读指南}
 \addcontentsline{toc}{chapter}{讲义体例与阅读指南}
 
-本讲义旨在同时解决学习前沿论文时的两个常见痛点：\textbf{只看论文容易“基础悬空、推导跳步”}，而\textbf{只补基础又容易“脱离场景、抓不住主线”}。因此，全书采用\textbf{双轨分层体例}，通过不同几何标识与线框样式的原子卡片将内容明确区分：
+本讲义针对原论文 \emph{AME-2: Agile and Generalized Legged Locomotion via Attention-Based Neural Map Encoding}~\cite{zhang2026ame2}~编写，面向仅具备基础强化学习概念、对机器人控制与深度学习专有名词尚不熟悉的读者。全书采用\textbf{前置铺垫 + 论文精读}双篇架构，并借助六类黑白灰高对比原子卡片实现严谨推导与物理直觉的分层隔离：
 
 \begin{itemize}
-  \item \textbf{\boxiconSquare\hspace{0.4em}论文锚点（Paper Box）}：紧扣原论文的数学模型、核心假设、公式编号与主要贡献，确保推导不偏离主线。
-  \item \textbf{\boxiconDiamond\hspace{0.4em}基础补课（Prerequisite）}：针对前置数学与算法基础提供紧凑推导与严格定义。
-  \item \textbf{\boxiconCircle\hspace{0.4em}现实理解与物理直觉（Intuition）}：通过几何图景、物理量纲及极限退化情形阐明公式的物理含义。
-  \item \textbf{\boxiconTriangle\hspace{0.4em}抽象理解与数学本质（Abstraction）}：提炼不同算法背后的统一数学结构与优化范式。
-  \item \textbf{算法流程（Algorithm）}与\textbf{算例 / 习题（Example / Exercise）}：通过规范步骤框、手算数值例与自测习题完成闭环验证。
+  \item \textbf{\boxiconSquare\hspace{0.4em}论文锚点（Paper Box）}：紧扣原论文核心假设、系统模块与公式出处，确保精读不偏离主线。
+  \item \textbf{\boxiconDiamond\hspace{0.4em}基础补课（Prerequisite）}：针对推导所需的局部引理与数学结论给出紧凑证明。
+  \item \textbf{\boxiconCircle\hspace{0.4em}现实理解与物理直觉（Intuition）}：通过几何意义、物理量纲及极限退化阐明公式含义。
+  \item \textbf{\boxiconTriangle\hspace{0.4em}抽象理解与数学本质（Abstraction）}：提炼不同算法与范式背后的统一结构。
+  \item \textbf{算例 / 习题（Example / Exercise）}：通过手算数值例与挂钩知识图谱 \texttt{LEARNING\_MAP.md} 的自测习题形成掌握闭环。
 \end{itemize}
 
 \tableofcontents
@@ -76,14 +76,31 @@
 \mainmatter
 
 % ============================================================================
-% 正文章节（新建论文分支后替换为实际章节）
+% 第一篇：前置基础与核心工具
 % ============================================================================
-\part{示例篇：双轨讲义模板与排版示范}
+\part{前置基础：足式强化学习与不确定性建模}
 
-\include{chapters/ch01-demo}
+\include{chapters/ch01-rl-control-foundation}
+\include{chapters/ch02-dl-uncertainty-foundation}
 
-% 参考文献
+% ============================================================================
+% 第二篇：AME-2 论文精读与算法拆解
+% ============================================================================
+\part{论文精读：AME-2 注意力控制与神经高程建图}
+
+\include{chapters/ch03-ame2-control}
+\include{chapters/ch04-neural-mapping}
+\include{chapters/ch05-experiments-analysis}
+
+% ============================================================================
+% 附录与参考文献
+% ============================================================================
+\appendix
+\include{chapters/app-solutions}
+
 \backmatter
+{\sloppy
 \printbibliography[heading=bibintoc, title={参考文献}]
+}
 
 \end{document}

@@ -1,0 +1,212 @@
+\chapter{足式机器人控制与深度强化学习基础}
+\label{ch:rl-foundation}
+
+\begin{introduction}
+  \item 建立足式机器人的感知与控制接口：明确本体感知、外感知、基座坐标系、投影重力与关节 PD 控制器的数学定义与双环频率分工。
+  \item 从经典马尔可夫决策过程（MDP）过渡到部分可观测决策过程（POMDP），完整推导广义优势估计（GAE）与近端策略优化（PPO）裁剪目标。
+  \item 系统梳理仿真到现实迁移（Sim-to-Real）的四大核心范式：非对称 Actor-Critic、Teacher-Student 策略蒸馏、课程学习与域随机化。
+\end{introduction}
+
+% ============================================================================
+\section{足式机器人感知与控制接口}
+\label{sec:legged-interface}
+% ============================================================================
+
+在经典强化学习教材中，环境向智能体提供抽象状态，智能体输出离散或连续动作。当强化学习应用于四足（如 ANYmal-D）或双足（如 LimX TRON1）等足式机器人时，必须首先将连续物理世界中的传感器读数与电机驱动量规范为数值向量。
+
+\subsection{本体感知、外感知与基座坐标系}
+\label{subsec:prop-extero}
+
+足式机器人采集的信息按来源划分为两类：
+\begin{itemize}
+  \item \textbf{本体感知（Proprioception）}：仅依赖机器人内部传感器（惯性测量单元 IMU 与关节编码器）获取的自身运动状态，记为向量 $\bm{o}_{\mathrm{prop}}\in\R^{d_{\mathrm{prop}}}$。
+  \item \textbf{外感知（Exteroception）}：依赖深度相机、激光雷达（LiDAR）等外部传感器获取的环境几何信息，例如深度点云或由点云重建的局部高程地图。
+\end{itemize}
+
+为保证控制策略不随机器人在世界中的绝对朝向而改变，几乎所有物理量均表达在固连于机器人躯干中心的\textbf{基座坐标系（Base Frame）} $\{B\}$ 中（$x$ 轴指向机头前方，$y$ 轴指向左侧，$z$ 轴垂直向上）。设世界坐标系 $\{W\}$ 到基座坐标系 $\{B\}$ 的三维旋转矩阵为 $\bm{R}_{BW}\in\mathrm{SO}(3)$，则单位重力向量 $\bm{g}_W = [0,\,0,\,-1]\T$ 在基座坐标系下的\textbf{投影重力（Projected Gravity）}定义为
+\begin{equation}
+  \bm{g}_b = \bm{R}_{BW}\bm{g}_W \in \R^3, \qquad \norm{\bm{g}_b}_2 = 1.
+  \label{eq:proj-gravity}
+\end{equation}
+当机器人水平站立时，$\bm{g}_b = [0,\,0,\,-1]\T$；当机身俯仰或侧倾时，$\bm{g}_b$ 的前两维分量非零；当机器人翻转倒扣时，$[\bm{g}_b]_z > 0$。因此 $\bm{g}_b$ 以光滑无奇异的三维向量形式完整编码了机身的俯仰与滚转姿态，避免了欧拉角万向节锁与角度跳变问题。
+
+同理，基座坐标系下的基座线速度记为 $\bm{v}_b\in\R^3$，基座角速度记为 $\bm{\omega}_b\in\R^3$；设机器人共有 $n_j$ 个主动关节，其关节角位置与角速度分别记为 $\bm{q},\,\dot{\bm{q}}\in\R^{n_j}$。加上上一拍动作 $\bm{a}_{t-1}\in\R^{n_j}$ 与高层任务指令 $\bm{c}$，即构成完整的本体感知输入。表~\ref{tab:prop-summary}~汇总了这些核心物理量。
+
+\begin{table}[htbp]
+  \centering
+  \caption{足式机器人本体感知与控制核心变量汇总}
+  \label{tab:prop-summary}
+  \begin{tabular}{@{} L{2.0cm} C{1.8cm} L{3.6cm} L{5.2cm} @{}}
+    \toprule
+    符号 & 维度 & 物理名称 & 传感器来源与物理意义 \\
+    \midrule
+    $\bm{v}_b$ & $\R^3$ & 基座线速度 & 仿真真值或状态估计器；实机易漂移与延迟 \\
+    $\bm{\omega}_b$ & $\R^3$ & 基座角速度 & IMU 陀螺仪直接测量，高频且噪声低 \\
+    $\bm{g}_b$ & $\R^3$ & 投影重力 & 由 IMU 姿态旋转得到，编码俯仰与滚转倾角 \\
+    $\bm{q},\,\dot{\bm{q}}$ & $\R^{n_j}$ & 关节位置与速度 & 关节电机编码器直接测量 \\
+    $\bm{a}_t$ & $\R^{n_j}$ & 策略输出动作 & 目标关节角位置（经底层 PD 转为力矩） \\
+    $\bm{c}$ & 向量 & 任务指令 & 目标位置、目标偏航角等导航期望 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{双环控制架构与关节 PD 目标}
+\label{subsec:pd-control}
+
+在真实足式硬件上，直接由神经网络以 $50\,\mathrm{Hz}$（控制周期 $d\tau = 0.02\,\mathrm{s}$）输出关节力矩往往导致系统刚度不足或高频振荡。现代足式强化学习普遍采用\textbf{双环分层控制}：
+\begin{enumerate}
+  \item \textbf{外环（高层策略，$50\,\mathrm{Hz}$）}：神经网络在每个周期 $d\tau$ 输出目标关节位置偏移量，叠加默认站立关节角 $\bm{q}_{\mathrm{def}}$ 得到目标关节角 $\bm{q}_{\mathrm{des}} = \bm{q}_{\mathrm{def}} + \alpha_a \bm{a}_t$（其中 $\alpha_a$ 为动作缩放系数）。
+  \item \textbf{内环（底层 PD 控制器，$400\,\mathrm{Hz}$ 及以上）}：电机驱动板以高频率计算比例-微分（Proportional-Derivative, PD）反馈力矩：
+  \begin{equation}
+    \bm{\tau}_j = K_p \left(\bm{q}_{\mathrm{des}} - \bm{q}\right) - K_d \dot{\bm{q}},
+    \label{eq:pd-law}
+  \end{equation}
+  其中 $K_p > 0$ 为位置刚度系数（比例增益），$K_d > 0$ 为速度阻尼系数（微分增益）。
+\end{enumerate}
+
+\begin{intuition}[关节 PD 目标的弹簧-阻尼等价性]
+  式~\eqref{eq:pd-law}~在物理上等价于在每个关节处安装一根虚拟扭转弹簧与一个黏性阻尼器：策略网络不必在每个毫秒计算精确力学平衡，只需以 $50\,\mathrm{Hz}$ 移动“弹簧的平衡位置”$\bm{q}_{\mathrm{des}}$，由 $400\,\mathrm{Hz}$ 的内环自动吸收落地冲击并维持局部稳定。
+\end{intuition}
+
+% ============================================================================
+\section{从 MDP 到 POMDP 与近端策略优化（PPO）}
+\label{sec:pomdp-ppo}
+% ============================================================================
+
+\subsection{部分可观测马尔可夫决策过程（POMDP）}
+\label{subsec:pomdp}
+
+在基础强化学习中，马尔可夫决策过程（MDP）假设智能体在时刻 $t$ 能直接看到环境的全部真实状态 $\bm{s}_t$。然而在真实足式行走中，机器人面临显著的\textbf{部分可观测性（Partial Observability）}：深度相机存在视场角限制与障碍物遮挡，地面摩擦系数、有效载荷质量与连杆接触状态亦无法直接由机载传感器无噪读出。
+
+因此，足式感知控制必须建模为\textbf{部分可观测马尔可夫决策过程（POMDP）}，由七元组 $(\mathcal{S},\,\mathcal{A},\,\mathcal{P},\,\mathcal{R},\,\mathcal{O},\,\mathcal{Z},\,\gamma)$ 刻画：
+\begin{itemize}
+  \item $\mathcal{S}$ 为环境真实状态空间，$\mathcal{A}$ 为连续动作空间；
+  \item $\mathcal{P}(\bm{s}_{t+1}\mid\bm{s}_t,\bm{a}_t)$ 为物理动力学转移概率；
+  \item $\mathcal{R}(\bm{s}_t,\bm{a}_t)$ 为标量即时奖励函数，$\gamma\in(0,1)$ 为折扣因子；
+  \item $\mathcal{O}$ 为传感器观测空间，$\mathcal{Z}(\bm{o}_t\mid\bm{s}_t)$ 为含噪与遮挡的观测生成分布。
+\end{itemize}
+
+由于单帧观测 $\bm{o}_t$ 不包含完整状态 $\bm{s}_t$，策略网络 $\pi_{\bm{\theta}}(\bm{a}_t\mid \bm{o}_{\le t})$ 通常需要利用历史观测序列 $\bm{o}_{t-k:t}$ 或显式维护的外部记忆（例如全局高程地图）来隐式推断未观测到的动力学与几何信息。此处必须明确离散时间下标 $t$ 与回看步数 $k$ 的物理含义：
+\begin{itemize}
+  \item \textbf{离散决策步 $t$ 与同频采样}：下标 $t\in\mathbb{N}$ 统一表示高层策略的\textbf{决策步序号}，相邻两步的时间间隔为控制周期 $d\tau$（AME-2 中为 $d\tau=0.02\,\mathrm{s}$，对应 $50\,\mathrm{Hz}$）。尽管底层 IMU 与关节编码器的硬件采样率高于 $50\,\mathrm{Hz}$，但在每个决策时刻 $t$，系统只采集当前最新传感器读数构成一帧 $\bm{o}_t$ 并输出一次动作 $\bm{a}_t$；因此在步长 $t$ 的层面，观测序列与动作序列严格一一对应、同频更新。
+  \item \textbf{历史回看步数 $k$ 与物理时间跨度}：记号 $\bm{o}_{t-k:t} = (\bm{o}_{t-k},\,\dots,\,\bm{o}_{t-1},\,\bm{o}_t)$ 表示将过去 $k\in\mathbb{N}_+$ 个决策步至当前步的观测沿时间拼接。$k$ 并非随意选取的无量纲整数，其有效物理信息量由\textbf{时间跨度} $T_{\mathrm{hist}} = k\cdot d\tau$ 决定，因而与控制频率 $1/d\tau$ 直接耦合：在 AME-2 中（原文 §IV-A），学生策略在 $50\,\mathrm{Hz}$ 下取 $20$ 步历史，对应 $T_{\mathrm{hist}} = 0.4\,\mathrm{s}$；若控制频率翻倍至 $100\,\mathrm{Hz}$，同等物理窗口则需 $40$ 步。
+\end{itemize}
+
+真实足式机器人单帧观测 $\bm{o}_t$ 之所以缺失地面摩擦、有效载荷、打滑状态与基座线速度 $\bm{v}_b$，源于两类物理与工程限制：
+\begin{enumerate}
+  \item \textbf{物理上缺乏直接传感器}：足端与躯干通常不布设摩擦系数计、称重传感器或易损的高成本六维力传感器。摩擦、打滑与负载属于\textbf{动力学隐变量}，只能在“下发控制动作 $\to$ 关节角速度与机身姿态实际响应”的连续动态过程中被辨识。
+  \item \textbf{基座线速度 $\bm{v}_b$ 无法无漂移直接测量}：机载 IMU 仅直接测量角速度 $\bm{\omega}_b$ 与带微小零偏 $b_a$ 的加速度 $\tilde{a}(t) = a(t) + b_a$。若对加速度直接积分估算速度，误差将随时间线性发散：
+  \begin{equation}
+    \hat{v}(T) = \int_0^T \big(a(t) + b_a\big)\,\mathrm{d}t = v(T) + b_a T.
+    \label{eq:imu-drift}
+  \end{equation}
+  经典方法虽可假设“触地足端相对地面速度为零”并结合腿部运动学反推速度，但高速跑酷中的打滑、腾空跳跃与膝盖支撑会破坏该假设；而机载激光-惯性里程计（SLAM）的位姿差分速度在剧烈运动下噪声与延迟过大（详见证第~\ref{ch:neural-mapping}~章 §\ref{subsec:mapping-deploy}~的量纲分析），故 AME-2 主动将 $\bm{v}_b$ 从学生输入中剔除。
+\end{enumerate}
+
+\begin{intuition}[步态周期变化下固定窗口 $T_{\mathrm{hist}}$ 的工程意义]
+  足式机器人的\textbf{步态周期}指同一条腿从触地、支撑推地、抬腿前摆到再次触地的完整循环时间（中型四足小跑约 $0.4\sim 0.7\,\mathrm{s}$），随行进快慢动态变化，攀爬时甚至不存在周期性。固定取 $T_{\mathrm{hist}}=0.4\,\mathrm{s}$ 并非要求精确对齐“恰好一个步态周期”，而是取一个工程经验量级：下限足以覆盖至少一次完整的“下发动作—触地受力—机身响应”动力学过程以克服传感器噪声，上限则避免引入数秒前已失效的陈旧历史导致过拟合。
+\end{intuition}
+
+在足式机器人强化学习与控制文献中，利用历史信息推断 POMDP 隐状态主要有三类典型范式，其机理与代表性工作汇总于表~\ref{tab:history-paradigms}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{足式机器人中利用历史信息推断隐状态的三类典型范式对比}
+  \label{tab:history-paradigms}
+  \begin{tabular}{@{} L{2.2cm} L{3.3cm} L{3.4cm} L{3.6cm} @{}}
+    \toprule
+    范式类别 & 核心机制 & 代表论文与实现 & 优势与典型局限 \\
+    \midrule
+    滑动窗口堆叠 & 拼接过去 $k$ 步观测送入 TCN、MLP 或 LSIO 编码器 & Lee 等~\cite{lee2020learning}（TCN 盲走）；Li 等~\cite{li2024reinforcement}（LSIO）；AME-2（20 步 LSIO） & 并行训练快、梯度稳定；但记忆长度硬受限于 $k\cdot d\tau$，长期空间记忆需靠外部地图补足 \\
+    循环神经网络 & 每步输入单帧 $\bm{o}_t$，由隐状态 $\bm{h}_t$ 递推传递历史 & Miki 等~\cite{miki2022learning}（GRU 抗遮挡）；Rudin 等~\cite{rudin2025parkour}（端到端视觉循环跑酷） & 理论记忆长度无硬上限、端到端简洁；但长序列反传开销大，易过拟合训练地形 \\
+    显式状态估计器 & 用物理运动学方程与卡尔曼滤波融合历史传感器 & 经典足式控制状态估计器；AME-2 建图所用 CompSLAM / DLIO 里程计 & 物理可解释性强、免任务重训；但强依赖无打滑与刚体接触假设，跑酷差分速度噪声大 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{广义优势估计（GAE）与 PPO 裁剪目标}
+\label{subsec:ppo}
+
+AME-2 采用\textbf{近端策略优化（Proximal Policy Optimization, PPO）}~\cite{schulman2017proximal}~在数千个并行仿真环境中同步优化随机策略 $\pi_{\bm{\theta}}$ 与价值函数 $V_{\bm{\phi}}$。设策略与环境交互采样得到轨迹片段 $\{(\bm{s}_t,\bm{o}_t,\bm{a}_t,r_t)\}_{t=0}^{T-1}$，首先定义单步时序差分（TD）残差：
+\begin{equation}
+  \delta_t = r_t + \gamma V_{\bm{\phi}}(\bm{s}_{t+1}) - V_{\bm{\phi}}(\bm{s}_t).
+  \label{eq:td-residual}
+\end{equation}
+仅使用 $\delta_t$ 估计动作优势虽然方差小但依赖价值函数偏差，而直接采用蒙特卡洛折扣回报虽无偏但方差极大。\textbf{广义优势估计（Generalized Advantage Estimation, GAE）}引入衰减系数 $\lambda_{\mathrm{gae}}\in(0,1)$，对未来各步 TD 残差作指数加权求和：
+\begin{equation}
+  \hat{A}_t = \sum_{l=0}^{T-1-t} (\gamma \lambda_{\mathrm{gae}})^l \delta_{t+l}.
+  \label{eq:gae}
+\end{equation}
+当 $\lambda_{\mathrm{gae}}=0$ 时，式~\eqref{eq:gae}~退化为单步 TD 优势 $\delta_t$；当 $\lambda_{\mathrm{gae}}=1$ 时，相邻项中的 $V_{\bm{\phi}}$ 逐项抵消，退化为高方差的蒙特卡洛优势估计。在 AME-2 中，参数取 $\gamma=0.99$、$\lambda_{\mathrm{gae}}=0.95$。
+
+得到优势估计 $\hat{A}_t$ 后，定义新旧策略在动作 $\bm{a}_t$ 处的\textbf{重要性采样概率比}：
+\begin{equation}
+  \rho_t(\bm{\theta}) = \frac{\pi_{\bm{\theta}}(\bm{a}_t\mid \bm{o}_t)}{\pi_{\bm{\theta}_{\mathrm{old}}}(\bm{a}_t\mid \bm{o}_t)}.
+  \label{eq:ppo-ratio}
+\end{equation}
+若直接最大化 $\rho_t(\bm{\theta})\hat{A}_t$，单次梯度更新可能使策略偏离采样策略过远，导致策略崩溃。PPO 通过裁剪区间 $[1-\epsilon_{\mathrm{clip}},\,1+\epsilon_{\mathrm{clip}}]$ 限制单步更新幅度，定义\textbf{裁剪代理目标（Clipped Surrogate Objective）}：
+\begin{equation}
+  L^{\mathrm{CLIP}}(\bm{\theta}) = \E_t \left[ \min\!\Big( \rho_t(\bm{\theta})\hat{A}_t,\; \operatorname{clip}\!\big(\rho_t(\bm{\theta}),\,1-\epsilon_{\mathrm{clip}},\,1+\epsilon_{\mathrm{clip}}\big)\hat{A}_t \Big) \right].
+  \label{eq:ppo-clip}
+\end{equation}
+逐步检验式~\eqref{eq:ppo-clip}~的两种符号情形：
+\begin{enumerate}
+  \item 当 $\hat{A}_t > 0$（该动作优于平均水平）时，优化目标鼓励增大 $\rho_t(\bm{\theta})$，但一旦 $\rho_t(\bm{\theta}) > 1+\epsilon_{\mathrm{clip}}$，裁剪项将其封顶为 $(1+\epsilon_{\mathrm{clip}})\hat{A}_t$，梯度归零，防止对单一好动作过度自信。
+  \item 当 $\hat{A}_t < 0$（该动作劣于平均水平）时，优化目标鼓励减小 $\rho_t(\bm{\theta})$，但一旦 $\rho_t(\bm{\theta}) < 1-\epsilon_{\mathrm{clip}}$，裁剪项同样截断梯度，防止策略分布剧烈塌缩。
+\end{enumerate}
+
+在完整 PPO 更新中，价值网络（Critic）通过最小化回报均方误差 $L^{\mathrm{VF}}(\bm{\phi}) = \frac{1}{2}\E_t[(V_{\bm{\phi}}(\bm{s}_t) - R_t^{\mathrm{tar}})^2]$ 训练（其中 $R_t^{\mathrm{tar}} = \hat{A}_t + V_{\bm{\phi}_{\mathrm{old}}}(\bm{s}_t)$），同时在总损失中加入策略熵正则项 $\mathcal{H}(\pi_{\bm{\theta}})$ 以维持探索能力。
+
+% ============================================================================
+\section{仿真到现实迁移与核心训练范式}
+\label{sec:sim2real-paradigms}
+% ============================================================================
+
+在真实机器人上从零试错学习跑酷既昂贵又危险，因此训练必须在 GPU 并行物理仿真器（如 Isaac Gym~\cite{makoviychuk2021isaac}）中完成，再将策略直接部署到真实硬件。这一过程称为\textbf{仿真到现实迁移（Sim-to-Real Transfer）}。为弥合仿真与现实的观测差距和动力学差距，现代足式强化学习依赖以下四项基础范式。
+
+\subsection{非对称 Actor-Critic（Asymmetric Actor-Critic）}
+\label{subsec:asymmetric-ac}
+
+策略网络（Actor）必须在真实机器人上运行，因此其输入只能包含机载传感器能够提供的受限观测 $\bm{o}_t$。然而，价值网络（Critic）\textbf{仅在仿真训练阶段用于计算优势估计 $\hat{A}_t$，部署时完全丢弃}。非对称 Actor-Critic~\cite{pinto2018asymmetric}~正是利用这一不对称性：向 Critic 提供仿真器内的\textbf{特权信息（Privileged Information）}（如无噪真值地图、真实基座线速度与每个连杆的精确接触力），使价值估计更准确、方差更低，从而显著加速 Actor 的收敛（图~\ref{fig:asymmetric-ts}）。
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig01-asymmetric-ts.tex}
+  \caption{足式机器人双环控制与非对称 Actor-Critic 信息流闭环（示意图，未按实际比例绘制）。}
+  \label{fig:asymmetric-ts}
+\end{figure}
+
+\subsection{Teacher-Student 策略蒸馏}
+\label{subsec:teacher-student}
+
+当外感知观测（例如深度相机渲染与神经建图）在仿真中计算开销大或噪声极高时，从零直接训练可部署策略往往难以探索出高难度攀爬与跳跃技能。\textbf{Teacher-Student 两阶段范式}~\cite{lee2020learning,miki2022learning}~将“学技能”与“抗遮挡”解耦：
+\begin{enumerate}
+  \item \textbf{第一阶段（教师策略 Teacher）}：在仿真中向教师策略提供快速、无遮挡的真值地形图与无噪本体状态，专注探索极限敏捷技能。
+  \item \textbf{第二阶段（学生策略 Student）}：学生策略只能接收真实部署时可用的含噪本体历史与在线感知输入，通过模仿教师动作（\textbf{动作蒸馏，Action Distillation}）或对齐中间特征（\textbf{表征对齐，Representation Alignment}），并结合强化学习奖励微调，将教师技能迁移到真实传感器条件下。
+\end{enumerate}
+
+\subsection{课程学习与域随机化}
+\label{subsec:curriculum-dr}
+
+\begin{itemize}
+  \item \textbf{课程学习（Curriculum Learning）}：若一开始就将机器人置于 $1.0\,\mathrm{m}$ 高台或宽沟壑中，随机探索几乎无法获得正向任务奖励。课程学习按机器人当前的成功率动态调节地形难度：表现达标则升级到更陡、更高的地形，反复失败则降级巩固。
+  \item \textbf{域随机化（Domain Randomization）}~\cite{tobin2017domain}：真实物理参数（地面摩擦、机身负载、电机延时与传感器噪声）无法在仿真中精确标定。通过在每次训练回合随机扰动这些动力学与观测参数，迫使策略学会在参数区间内均保持稳定的鲁棒控制律。
+\end{itemize}
+
+\begin{abstraction}[四大范式的统一分工]
+  非对称 Actor-Critic 降低价值估计方差，课程学习解决稀疏奖励下的探索难题，Teacher-Student 解耦“动作探索”与“高开销部分观测”，域随机化覆盖仿真与实机的物理建模误差。四者共同构成 AME-2 能够零样本跨地形迁移的工程底座。
+\end{abstraction}
+
+\begin{example}[投影重力与 PD 力矩手算验证]
+  设某时刻机器人机身绕 $y$ 轴抬头仰起 $\theta = 30^\circ$（俯仰角），则世界重力 $\bm{g}_W=[0,0,-1]\T$ 经旋转投影至基座坐标系得 $\bm{g}_b = [\sin 30^\circ,\,0,\,-\cos 30^\circ]\T = [0.50,\,0,\,-0.866]\T$，满足 $\norm{\bm{g}_b}_2 = 1$。再设某关节当前角 $q=0.40\,\mathrm{rad}$、角速度 $\dot{q}=1.0\,\mathrm{rad/s}$，策略输出目标角 $q_{\mathrm{des}}=0.60\,\mathrm{rad}$，若 $K_p=80\,\mathrm{N\cdot m/rad}$、$K_d=2.0\,\mathrm{N\cdot m\cdot s/rad}$，由式~\eqref{eq:pd-law}~得该时刻驱动力矩 $\tau_j = 80(0.60-0.40) - 2.0(1.0) = 14.0\,\mathrm{N\cdot m}$。
+\end{example}
+
+\FloatBarrier
+
+\begin{exercise}
+  \begin{enumerate}
+    \item 当机器人完全水平站立时，验证投影重力 $\bm{g}_b=[0,0,-1]\T$；若机器人侧翻 $90^\circ$（绕 $x$ 轴旋转），写出此时 $\bm{g}_b$ 的三维分量，并说明为何用 $\bm{g}_b$ 比欧拉角更适合作为神经网络输入。\hfill [对应 L0.3, L1.1]
+    \item 在式~\eqref{eq:gae}~中，分别令 $\lambda_{\mathrm{gae}}=0$ 与 $\lambda_{\mathrm{gae}}=1$，通过展开求和式验证两种极限情形下 $\hat{A}_t$ 的显式表达式，并说明 $\lambda_{\mathrm{gae}}$ 如何权衡偏差与方差。\hfill [对应 L1.3]
+    \item 说明在非对称 Actor-Critic 架构下，为何向 Critic 提供真实连杆接触力不会违反真机部署约束，而向 Student Actor 提供相同信息则无法部署。\hfill [对应 L1.4]
+  \end{enumerate}
+\end{exercise}

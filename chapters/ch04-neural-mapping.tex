@@ -1,0 +1,170 @@
+\chapter{不确定性感知神经高程建图}
+\label{ch:neural-mapping}
+
+\begin{introduction}
+  \item 理解 2.5D 高程栅格投影与浅层门控残差 U-Net 如何将原始含噪深度点云转化为带方差估计的局部地形图。
+  \item 完整推导概率胜者为王（Probabilistic Winner-Take-All, PWTA）全局地图融合算法，通过数学分析与数值对比阐明其为何优于标准高斯贝叶斯融合。
+  \item 掌握大规模程序化地形数据合成、$\beta$-NLL + 全变差训练流程，以及神经建图在千级并行仿真与真实硬件里程计下的闭环集成与误差量纲分析。
+\end{introduction}
+
+% ============================================================================
+\section{深度点云投影与单帧 U-Net 预测}
+\label{sec:mapping-pipeline-unet}
+% ============================================================================
+
+\begin{paperbox}[神经建图模块的核心设计哲学]
+  与端到端时序循环建图（易过拟合训练地形分布）和重型神经过程建图（单环境显存超 $13\,\mathrm{GB}$，无法并行仿真~\cite{jung2025uncertainty}）不同，AME-2 将建图解耦为“\textbf{单帧轻量 CNN 预测局部高程与不确定性} + \textbf{基于里程计的几何显式全局融合}”（原文 §V-A）。同一套流水线既可在单卡上以 $<0.3\,\mathrm{ms}$ 驱动 $1000$ 个并行仿真环境，又可在机载 CPU 上以 $\sim 5\,\mathrm{ms}$ 实时部署。
+\end{paperbox}
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.95\linewidth]{figures/paper/mapping_pipeline.pdf}
+  \caption{AME-2 不确定性感知神经高程建图完整流水线（摘自原论文~\cite{zhang2026ame2}~图 5）。}
+  \label{fig:paper-mapping-pipe}
+\end{figure}
+
+图~\ref{fig:paper-mapping-pipe}~展示了神经建图从原始深度点云到策略输入地图的完整数据流（原文 §V-A）。按三步读图法将其与正文建模对齐：
+\begin{enumerate}
+  \item \textbf{模块与符号对应}：左侧深度相机采集的原始点云首先投影为局部二维高程栅格 $\bm{X}$；随后送入轻量 CNN（图~\ref{fig:paper-mapping-model}）输出逐栅格局部高程估计 $h_t = \hat{\mu}(\bm{X})$ 与对数方差 $\ln\sigma_t^2$；中间模块结合机载里程计位姿（仿真中为世界系位姿）将局部预测投影并融合进双层全局栅格地图 $\mathcal{M}$；最右侧围绕当前机器人位姿从 $\mathcal{M}$ 中查询自中心四维地图 $(x,y,z,u)$ 送入 AME-2 控制策略。图中绿色点表示深度点或高程估计，蓝色竖线段长度直观表示该栅格的不确定性大小。
+  \item \textbf{关键可见现象}：原始深度点云在障碍物背面与视野边缘存在明显空洞；经单帧网络预测后，清晰观测区蓝色竖线极短（高置信度），而遮挡空洞与边缘区域保留了较长的蓝色竖线（显式标出高不确定性），并非盲目“脑补”出确定地面。
+  \item \textbf{机理关联}：这种逐栅格投影规则与显式不确定性输出直接服务于 §\ref{sec:pwta-fusion}~的概率胜者为王融合以及控制策略对未知区域的谨慎避让。
+\end{enumerate}
+
+在单帧投影阶段，若多个深度点落入同一个二维局部栅格，系统保留\textbf{最大 $z$ 值}（对足式行走而言，最高表面决定碰撞与支撑边界）；对完全没有点落入的空栅格，赋予固定最小值作为缺失标记。随后，局部栅格送入图~\ref{fig:paper-mapping-model}~所示的浅层门控残差 U-Net~\cite{ronneberger2015u}（原文 §V-B）。
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.92\linewidth]{figures/paper/mappingmodel.pdf}
+  \caption{用于单帧局部高程与不确定性预测的浅层门控残差 U-Net 架构（摘自原论文~\cite{zhang2026ame2}~图 7）。}
+  \label{fig:paper-mapping-model}
+\end{figure}
+
+由图~\ref{fig:paper-mapping-model}~可见，网络经轻量下采样与跳跃连接解码后，在输出端分出三条分支：原始高程估计 $\hat{\bm{Y}}_{\mathrm{raw}}$、经 Sigmoid 激活的门控图 $\bm{G}_{\mathrm{gate}}$ 以及不确定性对数方差图 $\ln\hat{\sigma}^2(\bm{X})$。前两者严格按式~\eqref{eq:gated-residual}~作门控残差融合 $\hat{\mu}(\bm{X}) = \bm{G}_{\mathrm{gate}}\odot\hat{\bm{Y}}_{\mathrm{raw}} + (\bm{1}-\bm{G}_{\mathrm{gate}})\odot\bm{X}$，在无噪可见栅格上几乎无损透传原始测量，而在噪点与遮挡栅格上切换为网络平滑估计。对于 ANYmal-D，单帧局部栅格尺寸为 $51\times 31$（分辨率 $4\,\mathrm{cm}$，中心位于基座系 $x=1.0\,\mathrm{m},\,y=0$）；对于 TRON1 为 $31\times 31$（分辨率 $4\,\mathrm{cm}$，中心 $x=0.6\,\mathrm{m},\,y=0$）。
+
+% ============================================================================
+\section{概率胜者为王（PWTA）全局地图融合}
+\label{sec:pwta-fusion}
+% ============================================================================
+
+单帧深度相机视野有限，机器人必须借助里程计位姿将历史多帧局部预测融合进统一的二维双层全局地图 $\mathcal{M}$（高程层与方差层，初始化为站立高度平地与极大初始方差）。当新帧预测 $(h_t,\sigma_t^2)$ 投影到全局栅格 $(u,v)$（原有先验为 $(h_{\mathrm{prior}},\sigma_{\mathrm{prior}}^2)$）时，为何不能直接套用教科书中的标准高斯贝叶斯融合？
+
+\subsection{标准贝叶斯融合在遮挡区的过度自信退化}
+\label{subsec:bayes-failure}
+
+在标准一维高斯贝叶斯更新（卡尔曼标量更新）中，假设各帧观测噪声条件独立，后验方差满足精度相加律：
+\begin{equation}
+  \frac{1}{\sigma_{\mathrm{post}}^2} = \frac{1}{\sigma_{\mathrm{prior}}^2} + \frac{1}{\sigma_t^2} \implies \sigma_{\mathrm{post}}^2 = \frac{\sigma_{\mathrm{prior}}^2\,\sigma_t^2}{\sigma_{\mathrm{prior}}^2 + \sigma_t^2}.
+  \label{eq:std-bayes-var}
+\end{equation}
+考虑一个被高台遮挡的盲区栅格：在连续 $k$ 帧中，由于该点始终处于遮挡区，单帧 U-Net 对同一块盲区反复输出相近的高方差 $\sigma_t^2 = \sigma_{\mathrm{occ}}^2$。若套用式~\eqref{eq:std-bayes-var}，经过 $k$ 帧后该盲区方差将退化为
+\begin{equation}
+  \sigma_{\mathrm{post},\,k}^2 = \frac{1}{\sigma_{\mathrm{prior}}^{-2} + k\,\sigma_{\mathrm{occ}}^{-2}} \approx \frac{\sigma_{\mathrm{occ}}^2}{k} \xrightarrow{k\to\infty} 0.
+  \label{eq:bayes-collapse}
+\end{equation}
+式~\eqref{eq:bayes-collapse}~揭示了标准贝叶斯融合的致命违背：它隐含假设连续帧的遮挡误差相互独立，导致机器人只要在障碍物前多停顿一秒（$50$ 帧），一个从未被相机真正看清的盲区方差就会虚假收缩为原来的 $1/50$，诱使下游策略误以为盲区高度高度可信而一脚踩空。
+
+\subsection{概率胜者为王（PWTA）更新律推导}
+\label{subsec:pwta-derivation}
+
+为彻底消除盲区方差虚假坍缩，AME-2 提出\textbf{概率胜者为王（Probabilistic Winner-Take-All, PWTA）}随机融合律（原文式~(6)--(8)~\cite{zhang2026ame2}，流程见图~\ref{fig:pwta-gate}）。
+
+\textbf{第一步：有效测量方差下界约束。} 为防止单帧网络偶发过度自信的离群低方差估计瞬间统治栅格，定义受先验下界截断的有效方差（原文式~(6)）：
+\begin{equation}
+  \hat{\sigma}_t^2 = \max\!\big(\sigma_t^2,\; 0.5\,\sigma_{\mathrm{prior}}^2\big).
+  \label{eq:pwta-eff-var}
+\end{equation}
+
+\textbf{第二步：更新有效性门控。} 仅当满足以下两项条件之一时，该帧观测被视为有效更新：
+\begin{equation}
+  \hat{\sigma}_t^2 < 1.5\,\sigma_{\mathrm{prior}}^2 \quad \lor \quad \hat{\sigma}_t^2 < 0.2^2.
+  \label{eq:pwta-valid}
+\end{equation}
+式~\eqref{eq:pwta-valid}~的物理含义是：若已有高质量先验，则拒绝方差远大于先验的劣质遮挡帧（$\hat{\sigma}_t^2 \ge 1.5\sigma_{\mathrm{prior}}^2$）；但若新观测本身的绝对不确定性已经极低（标准差 $< 0.2\,\mathrm{m}$），则无条件放行，以保证动态变化地形或首次看清障碍时能迅速覆盖旧地图。
+
+\textbf{第三步：相对精度覆盖概率与随机胜者更新。} 对通过门控的有效更新，按有效测量精度 $\hat{\sigma}_t^{-2}$ 与先验精度 $\sigma_{\mathrm{prior}}^{-2}$ 之比计算新观测“胜出”覆盖旧值的概率（原文式~(7)）：
+\begin{equation}
+  p_{\mathrm{win}} = \frac{\hat{\sigma}_t^{-2}}{\hat{\sigma}_t^{-2} + \sigma_{\mathrm{prior}}^{-2}} = \frac{\sigma_{\mathrm{prior}}^2}{\sigma_{\mathrm{prior}}^2 + \hat{\sigma}_t^2}.
+  \label{eq:pwta-pwin}
+\end{equation}
+独立采样均匀随机变量 $\xi \sim \mathcal{U}[0,1]$，执行胜者为王替换（原文式~(8)）：
+\begin{equation}
+  (h_{\mathrm{new}},\,\sigma_{\mathrm{new}}^2) \leftarrow
+  \begin{cases}
+    (h_t,\,\hat{\sigma}_t^2), & \text{若 }\xi < p_{\mathrm{win}}, \\
+    (h_{\mathrm{prior}},\,\sigma_{\mathrm{prior}}^2), & \text{其他情形}.
+  \end{cases}
+  \label{eq:pwta-update}
+\end{equation}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig04-pwta-gate.tex}
+  \caption{概率胜者为王（PWTA）单栅格融合判定与随机覆盖流程（示意图，未按实际比例绘制）。}
+  \label{fig:pwta-gate}
+\end{figure}
+
+\subsection{边界性质与数值对比分析}
+\label{subsec:pwta-properties}
+
+直接检验式~\eqref{eq:pwta-eff-var}--\eqref{eq:pwta-update}~的三个极限情形即可验证其设计合理性：
+\begin{enumerate}
+  \item \textbf{持续遮挡稳态（$\sigma_t^2 \equiv \sigma_{\mathrm{occ}}^2$）}：一旦先验方差降至 $\sigma_{\mathrm{occ}}^2$，由式~\eqref{eq:pwta-eff-var}~知 $\hat{\sigma}_t^2 = \max(\sigma_{\mathrm{occ}}^2,\,0.5\sigma_{\mathrm{occ}}^2)=\sigma_{\mathrm{occ}}^2$，覆盖后方差仍保持 $\sigma_{\mathrm{occ}}^2$，永不向零坍缩。
+  \item \textbf{单帧偶发过自信离群点（$\sigma_t^2 \ll \sigma_{\mathrm{prior}}^2$）}：受式~\eqref{eq:pwta-eff-var}~保护，$\hat{\sigma}_t^2 = 0.5\sigma_{\mathrm{prior}}^2$，代入式~\eqref{eq:pwta-pwin}~得最大单帧胜出概率受限于 $p_{\mathrm{win}} = \frac{1}{1+0.5} = \frac{2}{3}$，且即便胜出方差也最多折半；只有当高置信观测连续数帧一致出现时，方差才会按 $0.5^m$ 快速指数收敛至真实低方差水平。
+  \item \textbf{从遮挡转为清晰可见}：当机器人走近障碍使 $\sigma_t = 0.06\,\mathrm{m} < 0.2\,\mathrm{m}$ 时，门控式~\eqref{eq:pwta-valid}~无条件放行，经过数帧内即可将地图高程与方差迅速切换至精确观测值。
+\end{enumerate}
+
+图~\ref{fig:fusion-var-compare}~通过数值仿真直观对比了两种融合律：在前 25 帧持续遮挡期间，标准贝叶斯融合的标准差从 $1.0\,\mathrm{m}$ 虚假跌落至 $0.10\,\mathrm{m}$ 以下，而 PWTA 稳定维持在 $0.50\,\mathrm{m}$ 附近；在第 26 帧目标进入视野后，PWTA 在 $5\sim 6$ 帧内即迅速收敛至真实低不确定性。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/plots/fusion_variance_compare.pdf}
+  \caption{持续遮挡转清晰可见场景下，标准高斯贝叶斯融合与 AME-2 概率胜者为王（PWTA，500 次蒙特卡洛中位数与 10\%--90\% 分位带）的栅格标准差演变对比。}
+  \label{fig:fusion-var-compare}
+\end{figure}
+
+% ============================================================================
+\section{数据合成、训练管线与仿真/实机集成}
+\label{sec:mapping-training-deploy}
+% ============================================================================
+
+\subsection{程序化地形数据合成与 \texorpdfstring{$\beta$}{beta}-NLL 训练}
+\label{subsec:mapping-data-train}
+
+为了让建图网络具备远超运动训练地形的几何泛化能力，作者并未仅在物理仿真回放中收集地图，而是使用四类三维网格——运动训练地形、随机堆叠方箱、随机高度场以及随机悬浮方箱（含大量机器人根本无法通行的极端几何）——通过 NVIDIA Warp 光线追踪在单张 RTX 4090 GPU 上以每秒数十万帧的速度直接采样局部高程栅格（原文 §V-B）。对采样得到的真值栅格施加五类合成退化后作为网络输入 $\bm{X}$：
+\begin{itemize}
+  \item 逐栅格随机幅值均匀加性噪声；四边随机裁剪；
+  \item 随机传感器位姿与视场角下的几何射线遮挡模拟；
+  \item 随机高程截断范围；随机比例缺失点与离群噪点。
+\end{itemize}
+模型采用第~\ref{ch:dl-foundation}~章推导的 $\beta$-NLL 损失（$\beta=0.5$，式~\eqref{eq:beta-nll}）配合全变差批次加权（式~\eqref{eq:tv-weight}）在 $5400$ 万帧合成数据上训练，单机器人建图模型收敛耗时不足 $1$ 小时。
+
+\subsection{并行仿真开销与实机里程计误差量纲分析}
+\label{subsec:mapping-deploy}
+
+在 $1000$ 个并行 ANYmal-D 仿真环境中，单步建图模型推理时间低于 $0.3\,\mathrm{ms}$，显存占用约 $3\,\mathrm{GB}$（$8\,\mathrm{m}\times 8\,\mathrm{m}$ 全局地图存储仅占 $0.3\,\mathrm{GB}$，深度点云及其他开销约 $1.2\,\mathrm{GB}$）。在真实硬件机载 Intel Core i7-8850H CPU 上，基于 ONNX Runtime 的完整建图流水线单帧耗时约 $5\,\mathrm{ms}$（其中模型推理约 $2.5\,\mathrm{ms}$），策略推理约 $2\,\mathrm{ms}$，完全满足 $50\,\mathrm{Hz}$ 实时控制闭环。
+
+在位姿里程计方面，ANYmal-D 采用激光-惯性里程计 CompSLAM + Graph-MSF，TRON1 采用更轻量、抗高加速度的 DLIO（原文 §V-C）。此处引出一个极富启发性的工程结论：\textbf{为何里程计精度足以支撑地图融合，却仍必须从学生策略输入中移除基座线速度 $\bm{v}_b$？}
+
+\begin{intuition}[位置漂移到速度误差的量纲放大效应]
+  假设高速跑酷中里程计在单个控制步长 $d\tau = 0.02\,\mathrm{s}$ 内产生仅 $\Delta p = 1\,\mathrm{cm} = 0.01\,\mathrm{m}$ 的瞬时位置抖动（原文 §V-C）：
+  \begin{itemize}
+    \item 对分辨率为 $8\,\mathrm{cm}$ 的高程地图融合而言，$1\,\mathrm{cm}$ 偏移不足 $1/8$ 个栅格，几乎不产生几何错位；
+    \item 但通过时间差分估计基座线速度时，速度误差被步长倒数 $1/d\tau = 50\,\mathrm{s}^{-1}$ 剧烈放大：$\Delta v = \Delta p / d\tau = 0.01 / 0.02 = 0.5\,\mathrm{m/s}$。
+  \end{itemize}
+  这一量纲不对称性正是 AME-2 保留里程计做地图融合、同时令学生策略放弃 $\bm{v}_b$ 转而用 $20$ 步 LSIO 历史本体观测隐式推断速度的根本原因。
+\end{intuition}
+
+\begin{example}[PWTA 覆盖概率与多帧收敛手算验证]
+  设某全局栅格先验方差 $\sigma_{\mathrm{prior}}^2 = 0.36\,\mathrm{m}^2$（即 $\sigma_{\mathrm{prior}}=0.60\,\mathrm{m}$）。新帧首次清晰观测到该点，预测方差 $\sigma_t^2 = 0.01\,\mathrm{m}^2$（$\sigma_t=0.10\,\mathrm{m}$）。
+  按式~\eqref{eq:pwta-eff-var}~计算有效方差：$\hat{\sigma}_t^2 = \max(0.01,\,0.5\times 0.36) = 0.18\,\mathrm{m}^2$。因 $\hat{\sigma}_t^2 = 0.18 < 1.5\times 0.36 = 0.54$，满足式~\eqref{eq:pwta-valid}~门控条件。代入式~\eqref{eq:pwta-pwin}~得胜出概率 $p_{\mathrm{win}} = \frac{0.36}{0.36 + 0.18} = \frac{2}{3}$。若采样 $\xi = 0.40 < \frac{2}{3}$，栅格方差更新为 $0.18\,\mathrm{m}^2$；下一帧若继续观测到 $\sigma_{t+1}^2=0.01\,\mathrm{m}^2$，方差再折半为 $0.09\,\mathrm{m}^2$，经 $5\sim 6$ 帧稳定观测后即收敛至 $0.01\,\mathrm{m}^2$。
+\end{example}
+
+\FloatBarrier
+
+\begin{exercise}
+  \begin{enumerate}
+    \item 推导标准高斯贝叶斯更新下，连续 $k$ 帧观测到同一常方差 $\sigma_{\mathrm{occ}}^2$ 时后验方差 $\sigma_{\mathrm{post},k}^2$ 的闭式表达式，并解释为何这在视觉遮挡场景下会导致下游控制风险。\hfill [对应 L4.2]
+    \item 设某栅格当前已有高精度先验 $\sigma_{\mathrm{prior}}=0.05\,\mathrm{m}$，某帧因遮挡预测出 $\sigma_t=0.40\,\mathrm{m}$。按式~\eqref{eq:pwta-eff-var}--\eqref{eq:pwta-valid}~检验该帧是否会触发有效更新，并说明门控条件的物理保护作用。\hfill [对应 L4.2, L5.4]
+    \item 若控制频率由 $50\,\mathrm{Hz}$ 提高至 $100\,\mathrm{Hz}$（$d\tau=0.01\,\mathrm{s}$），在相同 $1\,\mathrm{cm}$ 里程计位置瞬时抖动下，差分速度误差 $\Delta v$ 将变为多少？据此说明高频控制下移除学生 $\bm{v}_b$ 观测的必要性。\hfill [对应 L5.4]
+  \end{enumerate}
+\end{exercise}

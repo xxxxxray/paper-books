@@ -1,0 +1,188 @@
+\chapter{AME-2 总体框架与注意力地图编码器}
+\label{ch:ame2-control}
+
+\begin{introduction}
+  \item 明确 AME-2 针对感知足式运动提出的核心问题定位与系统全景，厘清其相较于经典显式建图、端到端视觉策略及前代工作 AME-1 的结构性突破。
+  \item 完整拆解 AME-2 注意力地图编码器的前向计算流与张量维度，阐明“全局池化上下文 + 局部注意力加权”实现跨地形泛化的内在机理。
+  \item 剖析非对称 MoE Critic、Teacher-Student 混合训练损失、目标到达多目标奖励函数、生物动力学终止条件与无限时域部署设计。
+\end{introduction}
+
+% ============================================================================
+\section{问题定位与系统总览}
+\label{sec:ame2-overview}
+% ============================================================================
+
+\begin{paperbox}[核心主张与范式定位]
+  AME-2~\cite{zhang2026ame2}~针对感知足式运动长期存在的“敏捷性与泛化性难以兼得”矛盾，提出统一的两阶段强化学习控制框架与不确定性感知神经建图流水线：在控制端通过全局上下文调制局部注意力，在感知端用同一轻量神经建图器贯通并行仿真训练与真机部署，并在四足（ANYmal-D）与双足（TRON1）上复用完全相同的奖励与训练设定（原文 §I, §III）。
+\end{paperbox}
+
+在 AME-2 之前，感知足式运动主要分化为三条技术路线，各有明显瓶颈：
+\begin{enumerate}
+  \item \textbf{经典显式建图 + 模型控制或 RL}（如~\cite{miki2022elevation,he2025attention}）：依赖手工滤波的高程地图，在视觉遮挡与剧烈全身接触下易产生空洞与更新延迟，且实机地图特性往往与仿真中的“全观测理想地图”不匹配。
+  \item \textbf{端到端原始视觉策略}（如~\cite{rudin2025parkour}）：直接将原始深度图送入循环神经网络输出关节动作，在特定跑酷赛道上敏捷度极高，但地形推理被隐式揉进黑箱权重中，对未见地形的零样本泛化能力弱，往往需要针对新地形微调，且缺乏可解释性。
+  \item \textbf{前代注意力编码器 AME-1}~\cite{he2025attention}：使用基于速度跟踪的 RL 与局部注意力编码器，在稀疏落脚点上泛化表现优异，但仅靠本体感知作为查询向量分配局部注意力，缺少对整体地形类别的全局感知，在混合攀爬与避障场景中退化严重，且受限于经典建图流水线的敏捷度上限。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.94\linewidth]{figures/paper/ame2system.pdf}
+  \caption{AME-2 总体系统框架：仿真特权教师训练与神经建图学生部署双阶段闭环（摘自原论文~\cite{zhang2026ame2}~图 2）。}
+  \label{fig:paper-system}
+\end{figure}
+
+图~\ref{fig:paper-system}~展示了 AME-2 的完整系统闭环（原文 §III）。读图时可按三个层次将其与本讲义符号体系对齐：
+\begin{enumerate}
+  \item \textbf{模块与符号映射}：图中上方 \texttt{Teacher Policy}（教师策略）在仿真器中接收无噪本体状态（含基座线速度 $\bm{v}_b$）与三维真值自中心高程图 $(x,y,z)$（通道数 $d_{\mathrm{map}}=3$）；下方 \texttt{Student Policy}（学生策略）在并行仿真与真实硬件上运行完全一致的 \texttt{Neural Mapping}（第~\ref{ch:neural-mapping}~章详解），接收含不确定性通道的四维高程图 $(x,y,z,u)$（$d_{\mathrm{map}}=4$）与去除了 $\bm{v}_b$ 的历史本体观测。两者均以 $50\,\mathrm{Hz}$ 输出关节 PD 目标 $\bm{a}_t$（见 §\ref{subsec:pd-control}），驱动四足或双足机器人到达黄色线框标示的目标位姿（Goal）。
+  \item \textbf{关键视觉特征}：教师与学生共享完全相同的核心策略架构，仅在本体感知编码器与输入地图通道数上存在差异；训练期学生同时接受来自仿真环境的 RL 奖励信号与来自教师的监督信号。
+  \item \textbf{机理关联}：该设计保留了“显式建图 + 神经控制”的系统级模块化结构，既避免了端到端视觉策略对训练场景分布的过拟合，又通过神经建图在仿真与实机间的完全一致性消除了经典建图的 Sim-to-Real 鸿沟。
+\end{enumerate}
+
+% ============================================================================
+\section{AME-2 编码器架构与前向计算流}
+\label{sec:ame2-encoder}
+% ============================================================================
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.95\linewidth]{figures/paper/ame2arch.pdf}
+  \caption{AME-2 策略网络、本体编码器与非对称 MoE Critic 详细架构（摘自原论文~\cite{zhang2026ame2}~图 3）。}
+  \label{fig:paper-arch}
+\end{figure}
+
+图~\ref{fig:paper-arch}~给出了控制网络四个组成部分的完整结构（原文 §IV-A, §IV-B）。结合图~\ref{fig:paper-arch}~与图~\ref{fig:attention-flow}~可逐层拆解其前向计算流与符号对应关系：
+
+\begin{itemize}
+  \item \textbf{左上（总体策略抽象）}：本体观测先经 \texttt{Proprioception Encoder} 编码为向量 $\bm{e}_{\mathrm{PE}}\in\R^{d_{\mathrm{PE}}}$；地图张量 $\bm{M}_{\mathrm{ego}}\in\R^{L\times W\times d_{\mathrm{map}}}$ 与 $\bm{e}_{\mathrm{PE}}$ 一并送入 \texttt{AME-2 Encoder} 得到地图表征 $\bm{e}_{\mathrm{map}}$；最后将 $[\bm{e}_{\mathrm{PE}},\,\bm{e}_{\mathrm{map}}]$ 拼接送入动作解码 MLP 输出关节 PD 目标 $\bm{a}_t$。
+  \item \textbf{左中（AME-2 编码器内部）}：这是本文最核心的结构创新，其前向计算分为五步（对应 §\ref{sec:cnn-unet}--\ref{sec:mha-moe}~的基础算子）：
+  \begin{enumerate}
+    \item \textbf{卷积局部特征与位置编码}：将高程图送入 CNN 提取空间局部特征，同时用逐点 MLP 将每个栅格的坐标映射为位置编码（Positional Embedding）；两者拼接后经融合 MLP 生成 $N=L\times W$ 个逐点局部特征向量，记为矩阵 $\bm{f}_{\mathrm{loc}}\in\R^{(LW)\times d_f}$。
+    \item \textbf{全局上下文池化}：将 $\bm{f}_{\mathrm{loc}}$ 经一层 MLP 后沿 $N=LW$ 维度执行全局最大池化（式~\eqref{eq:max-pool}），得到刻画整体地形类型的稀疏全局特征向量 $\bm{f}_{\mathrm{glob}}\in\R^{d_f}$。
+    \item \textbf{上下文调制查询生成}：将全局特征 $\bm{f}_{\mathrm{glob}}$ 与本体编码 $\bm{e}_{\mathrm{PE}}$ 拼接，经 MLP 映射为单查询向量 $\bm{Q}\in\R^{1\times d_k}$，即 $\bm{Q} = \mathrm{MLP}([\bm{f}_{\mathrm{glob}},\,\bm{e}_{\mathrm{PE}}])$。
+    \item \textbf{多头注意力局部加权}：以 $\bm{Q}$ 为查询，以全部 $LW$ 个逐点局部特征 $\bm{f}_{\mathrm{loc}}$ 同时作为键 $\bm{K}$ 和值 $\bm{V}_{\mathrm{att}}$，代入式~\eqref{eq:mha}~计算加权局部表征 $\bm{e}_{\mathrm{loc\_att}} = \mathrm{MHA}(\bm{Q},\bm{f}_{\mathrm{loc}},\bm{f}_{\mathrm{loc}})$。
+    \item \textbf{全局与局部拼接输出}：将加权局部表征与全局特征拼接，得到最终地图表征 $\bm{e}_{\mathrm{map}} = [\bm{e}_{\mathrm{loc\_att}},\,\bm{f}_{\mathrm{glob}}]$。
+  \end{enumerate}
+  \item \textbf{右侧（Teacher 与 Student 本体编码器分流）}：教师直接读取仿真无噪本体状态，仅用普通 MLP 输出 $\bm{e}_{\mathrm{PE}}$；学生因面临动力学随机化、传感器噪声及缺失基座线速度 $\bm{v}_b$，将其余本体观测堆叠过去 $20$ 步历史，输入\textbf{长短时序输入输出编码器（Long-Short I/O, LSIO）}~\cite{li2024reinforcement}~提取时序动力学隐状态，再与当前目标指令 $\bm{c}$ 拼接经 MLP 生成 $\bm{e}_{\mathrm{PE}}$。
+  \item \textbf{底部（MoE Critic）}：价值网络不复用高开销的地图 MHA，而是采用 MoE 结构（式~\eqref{eq:moe}）直接拟合状态价值。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/tikz/fig02-attention-flow.tex}
+  \caption{AME-2 编码器中全局上下文调制局部注意力的前向数据流（示意图，未按实际比例绘制）。}
+  \label{fig:attention-flow}
+\end{figure}
+
+\begin{intuition}[为何 AME-2 相比 AME-1 必须加入全局特征 $\bm{f}_{\mathrm{glob}}$]
+  在 AME-1~\cite{he2025attention}~中，注意力查询仅由机器人自身状态 $\bm{e}_{\mathrm{PE}}$ 生成，相当于只问“以我当前的步态，脚下哪块凸起适合踩”。但同一几何边缘在不同大地形下意义截然相反：面对高台时边缘是应当借力攀爬的膝盖支撑点，面对孤立障碍柱时边缘则是必须绕开的碰撞禁区。引入最大池化全局特征 $\bm{f}_{\mathrm{glob}}$ 后，编码器先识别整体地形语境，再据此动态切换局部注意力的聚焦模式，这正是 AME-2 在混合未见地形上大幅超越 AME-1 的核心机理（原文 §VII-A）。
+\end{intuition}
+
+% ============================================================================
+\section{非对称 MoE Critic 与 Teacher-Student 联合训练}
+\label{sec:aac-ts-loss}
+% ============================================================================
+
+\subsection{非对称 Critic 与左右对称数据增强}
+\label{subsec:moe-critic}
+
+依据 §\ref{subsec:asymmetric-ac}~所述非对称 Actor-Critic 原则，AME-2 在教师与学生两阶段复用同一套 MoE Critic（原文 §IV-B），其设计包含三项工程权衡：
+\begin{enumerate}
+  \item \textbf{为何 Critic 不用 MHA 而用 MoE}：对 $L\times W$ 个栅格点（如 ANYmal-D 的 $36\times 14=504$ 点）执行多头注意力反向传播计算代价高昂；Critic 无需部署也不必泛化到未见地形，只需在训练地形上具备强函数拟合能力，MoE 恰好满足高拟合度与高计算效率的双重要求。第~\ref{ch:experiments}~章消融实验表明，MoE Critic 能助推 AME-2 Actor 学出强泛化策略，但若将 Actor 也换成 MoE 则在未见地形上严重过拟合。
+  \item \textbf{特权信息边界控制}：Critic 除接收无噪本体与真值地图外，还额外接收\textbf{每个连杆的精确接触状态}；但教师 Actor 有意\textbf{不接收}连杆接触状态，因为信息差距过大的教师会增大后续学生蒸馏的难度（原文 §IV-B）。
+  \item \textbf{仅对 Critic 施加左右对称增强}：利用足式机器人矢状面左右对称性~\cite{hoeller2024anymal}~对 Critic 训练样本做镜像翻转以提升样本效率与步态对称性，而不在 Actor 上做镜像反传以避免翻倍的注意力计算开销。
+\end{enumerate}
+
+\subsection{学生策略的混合训练目标}
+\label{subsec:student-loss}
+
+直接用神经建图从零训练学生策略不仅仿真速度减半、显存开销剧增，而且在稀疏与攀爬地形上几乎无法自主探索出有效步态（第~\ref{ch:experiments}~章消融实验表明，无教师从零训练在未见测试地形上成功率趋近于零）。因此，AME-2 学生阶段的优化目标线性组合了三项损失（原文 §IV-C, 附录 C）：
+\begin{equation}
+  L_{\mathrm{student}} = L_{\mathrm{PPO}} + \lambda_{\mathrm{act}} L_{\mathrm{distill}} + \lambda_{\mathrm{rep}} \norm{\bm{e}_{\mathrm{map}}^{(\mathrm{S})} - \mathrm{sg}\!\big[\bm{e}_{\mathrm{map}}^{(\mathrm{T})}\big]}_2^2,
+  \label{eq:student-total-loss}
+\end{equation}
+其中：
+\begin{itemize}
+  \item $L_{\mathrm{PPO}}$ 为标准 PPO 策略裁剪损失、价值损失与熵正则项（§\ref{subsec:ppo}），允许学生在神经建图存在遮挡和不确定性时自主探索与教师不同的保守或主动感知策略；
+  \item $L_{\mathrm{distill}}$ 为动作蒸馏损失~\cite{wang2025integrating}（权重 $\lambda_{\mathrm{act}}=0.02$），拉近学生与教师输出动作分布；
+  \item 第三项为\textbf{表征对齐损失}（权重 $\lambda_{\mathrm{rep}}=0.2$），通过均方误差强迫学生 AME-2 编码器从含噪神经地图中提取的 $\bm{e}_{\mathrm{map}}^{(\mathrm{S})}$ 对齐教师从真值地图提取的 $\bm{e}_{\mathrm{map}}^{(\mathrm{T})}$。
+\end{itemize}
+
+\begin{notebox}[前期关闭 PPO 代理损失的冷启动策略]
+  在学生训练的 $40000$ 次迭代中，前 $5000$ 次迭代会\textbf{关闭 PPO 策略裁剪损失}并配合较大的固定学习率（$0.001$），仅依靠动作蒸馏与表征对齐快速将学生权重牵引至教师行为流形附近；随后再开启完整 PPO 联合微调（原文 §IV-C, §IV-E）。这一冷启动设计可防止随机初始化的学生策略在早期因价值估计不准而被高方差 RL 梯度带偏。
+\end{notebox}
+
+% ============================================================================
+\section{目标到达奖励函数、提前终止与课程设计}
+\label{sec:rewards-curriculum}
+% ============================================================================
+
+\subsection{任务奖励、正则化与仿真保真度}
+\label{subsec:rewards}
+
+不同于传统速度跟踪范式（要求外部操作员持续下发高频期望速度 $[v_x,v_y,\omega_z]$），AME-2 采用\textbf{目标到达（Goal-Reaching）}建模：只规定回合结束时机器人应当到达的平面目标位置与偏航朝向，而不限定中间路径与步态节奏，从而允许全身攀爬、起跳与避障技能自然涌现（原文 §IV-D）。
+
+记机器人到目标的水平欧氏距离为 $d_{xy}$，朝向偏航误差为 $d_{\mathrm{yaw}}$，当前回合剩余时间为 $t_{\mathrm{left}}$。先定义末段 $T$ 秒时间掩码函数（原文式~(2)）：
+\begin{equation}
+  t_{\mathrm{mask}}(T) = \frac{1}{T}\cdot\mathbf{1}(t_{\mathrm{left}} < T),
+  \label{eq:t-mask}
+\end{equation}
+其中指示函数 $\mathbf{1}(\cdot)$ 在条件成立时为 $1$，否则为 $0$。除以 $T$ 的目的在于使该掩码在整个末段 $T$ 秒内积分（近似求和）的归一化总权重与 $T$ 无关。在此基础上，四项任务奖励定义如下（原文式~(1), (3)--(5)）：
+\begin{align}
+  r_{\mathrm{position\_tracking}} &= \frac{1}{1 + 0.25\,d_{xy}^2}\cdot t_{\mathrm{mask}}(4), \label{eq:rew-pos} \\
+  r_{\mathrm{heading\_tracking}} &= \frac{1}{1 + d_{\mathrm{yaw}}^2}\cdot t_{\mathrm{mask}}(2)\cdot \mathbf{1}(d_{xy} < 0.5), \label{eq:rew-yaw} \\
+  r_{\mathrm{move}} &= \mathbf{1}\!\Big( d_{xy} < 0.5 \;\lor\; \big(\cos\theta_{v_b,\mathrm{goal}} > 0.5 \;\land\; v_{\min} \le \norm{[\bm{v}_b]_{xy}}_2 \le v_{\max}\big) \Big), \label{eq:rew-move} \\
+  r_{\mathrm{stand}} &= \mathbf{1}(d_{xy} < 0.5 \land d_{\mathrm{yaw}} < 0.5)\cdot \exp\!\left(-\frac{d_{\mathrm{foot}} + d_g + d_q + d_{xy}}{4}\right), \label{eq:rew-stand}
+\end{align}
+其中式~\eqref{eq:rew-move}~中 $v_{\min}=0.3\,\mathrm{m/s}$、$v_{\max}=2\,\mathrm{m/s}$（受限于硬件与 SLAM 速度上限），$\cos\theta_{v_b,\mathrm{goal}}>0.5$ 表示速度方向与目标方向夹角小于 $60^\circ$；式~\eqref{eq:rew-stand}~中 $d_{\mathrm{foot}}$ 为未触地足端比例，$d_g = 1 - [\bm{g}_b]_z^2$ 衡量机身倾角，$d_q$ 为关节角偏离默认站立姿态的平均误差。
+
+\begin{table}[htbp]
+  \centering
+  \caption{AME-2 控制器训练奖励函数体系（统一适用于四足与双足，原文表 I~\cite{zhang2026ame2}）}
+  \label{tab:ame2-rewards}
+  \begin{tabular}{@{} L{3.0cm} L{4.6cm} C{1.9cm} L{3.1cm} @{}}
+    \toprule
+    奖励类别与名称 & 数学表达式 & 权重（$\times d\tau$） & 核心作用 \\
+    \midrule
+    位置跟踪 & 式~\eqref{eq:rew-pos} & $+100$ & 末段 $4\,\mathrm{s}$ 到达目标 \\
+    朝向跟踪 & 式~\eqref{eq:rew-yaw} & $+50$ & 末段 $2\,\mathrm{s}$ 对齐偏航角 \\
+    向目标移动 & 式~\eqref{eq:rew-move} & $+5$ & 引导早期探索与限速 \\
+    目标处站立 & 式~\eqref{eq:rew-stand} & $+5$ & 到达后恢复直立静止 \\
+    \midrule
+    提前终止惩罚 & 触发终止条件时为 $1$ & $-10/d\tau$ & 避免摔倒与高冲击落地 \\
+    不良事件惩罚 & 每类事件触发计 $1$ & $-1$ & 抑制打滑、绊倒、自碰撞 \\
+    机身滚转角速度 & $[\bm{\omega}_b]_x^2$ & $-0.1$ & 抑制机身剧烈侧倾晃动 \\
+    关节正则化 & $\norm{\dot{\bm{q}}}^2 + 0.01\norm{\bm{\tau}_j}^2 + 0.001\norm{\ddot{\bm{q}}}^2$ & $-0.001$ & 降低能耗与高频抖动 \\
+    动作平滑度 & $\norm{\bm{a}_t - \bm{a}_{t-1}}^2$ & $-0.01$ & 平滑相邻步控制指令 \\
+    连杆接触力 & $\norm{\max(F_{\mathrm{con}} - G,\,\bm{0})}^2$ & $-10^{-5}$ & 抑制超过体重的冲击力 \\
+    连杆加速度 & $\sum_l \norm{\dot{\bm{v}}_l}$ & $-0.001$ & 抑制全身连杆急加速 \\
+    \midrule
+    关节位置/速度/力矩限幅 & 超出 $95\%/90\%/80\%$ 硬件限幅的越界量 & $-1000/-1/-1$ & 保证物理仿真保真度 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+表~\ref{tab:ame2-rewards}~汇总了全部三类奖励项。值得注意的是，作者将所有权重设为 $10$ 的整数次幂，使正则化项贡献比任务奖励小 $1\sim 2$ 个数量级，从而无需针对不同机器人反复调参；同时，\textbf{不对稀疏地形显式施加足端落点奖励}，而是对全身所有连杆统一施加接触与平滑惩罚，这为四足攀爬时自然涌现“膝盖辅助支撑”创造了条件（原文 §IV-D）。
+
+\subsection{提前终止、课程与无限时域部署指令}
+\label{subsec:termination-horizon}
+
+当发生以下四类事件之一时，回合立即终止并施加 $-10$ 的一次性惩罚（原文 §IV-D）：
+\begin{enumerate}
+  \item \textbf{恶劣姿态}：$|[\bm{g}_b]_x|>0.985$、$|[\bm{g}_b]_y|>0.7$ 或 $[\bm{g}_b]_z>0$（翻转）。
+  \item \textbf{基座碰撞}：躯干基座连杆受到的接触力超过机器人总重 $G$。
+  \item \textbf{高大腿加速度}：当对应足端触地瞬间，大腿连杆加速度超过生物动力学阈值——作者直接引用犬类（$60\,\mathrm{m/s^2}$）与人类（$100\,\mathrm{m/s^2}$）运动生物力学数据分别用于四足与双足，成功诱导了落地缓冲与膝盖轻触行为。
+  \item \textbf{停滞}：距离目标仍超过 $1\,\mathrm{m}$ 时，过去 $5\,\mathrm{s}$ 位移不足 $0.5\,\mathrm{m}$。
+\end{enumerate}
+
+在地形课程方面，策略在\textbf{密集（Dense）、攀爬（Climbing）、稀疏（Sparse）}三大类共 12 种基元地形上训练，用指数移动平均（EMA）估计成功率：到达目标且估计成功率大于 $0.5$ 时晋级，距目标仍超 $4\,\mathrm{m}$ 时降级；教师训练前 $20\%$ 迭代同步线性增大感知噪声并放宽初始偏航角至 $[-\pi,\pi]$。
+
+最后，为解决有限时域（Finite-Horizon）训练策略难以连续无限时域部署的难题，AME-2 对 Actor 与 Critic 的指令观测作了关键区分（原文 §IV-E）：Critic 接收完整的相对目标位置、偏航角正余弦与剩余时间 $t_{\mathrm{left}}$；而 \textbf{Actor 接收截断后的目标距离（上限 $2\,\mathrm{m}$）且完全移除 $t_{\mathrm{left}}$}，且当真实目标距机器人超过 $2\,\mathrm{m}$ 时在训练中随机化观测到的目标偏航角。如此一来，实机部署时操作员只需持续给定一个 $2\,\mathrm{m}$ 内的局部目标点，即可实现平滑的无限时域连续行走。
+
+\FloatBarrier
+
+\begin{exercise}
+  \begin{enumerate}
+    \item 对比 AME-1 与 AME-2 编码器的注意力查询构造公式，解释为何在“先绕柱避障、再攀爬高台”的混合地形上，缺失全局特征 $\bm{f}_{\mathrm{glob}}$ 会导致局部注意力失灵。\hfill [对应 L5.1]
+    \item 说明在式~\eqref{eq:student-total-loss}~中，若完全去掉 $L_{\mathrm{PPO}}$（仅保留教师动作蒸馏与表征对齐），学生在未见地形上的泛化能力为何会显著下降。\hfill [对应 L5.2]
+    \item 验证式~\eqref{eq:rew-pos}~中时间掩码 $t_{\mathrm{mask}}(4)$ 的作用：若机器人以 $0.02\,\mathrm{s}$ 步长在最后 $4\,\mathrm{s}$ 始终精准停留在目标点（$d_{xy}=0$），计算位置跟踪奖励在回合末段累计贡献的精确数值（权重 $100\times d\tau$）。\hfill [对应 L5.3]
+  \end{enumerate}
+\end{exercise}

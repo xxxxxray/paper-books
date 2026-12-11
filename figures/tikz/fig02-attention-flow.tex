@@ -1,0 +1,26 @@
+\begin{tikzpicture}[node distance=0.85cm and 1.1cm]
+  % 第一行：局部特征 -> MHA -> 输出
+  \node[proc, minimum width=2.6cm] (local) {逐点局部特征\\$\bm{f}_{\mathrm{loc}}\in\R^{(LW)\times d_f}$};
+  \node[statebox, right=1.2cm of local, minimum width=2.9cm] (mha) {多头注意力 MHA\\$\mathrm{Attn}(\bm{Q},\bm{K},\bm{V}_{\mathrm{att}})$};
+  \node[proc, right=1.1cm of mha, minimum width=2.5cm] (out) {地图表征 $\bm{e}_{\mathrm{map}}$\\$[\text{加权局部},\,\bm{f}_{\mathrm{glob}}]$};
+
+  % 第二行：全局池化 -> Query 生成（严格与 MHA 垂直对齐）
+  \node[proc, below=0.9cm of local, minimum width=2.6cm] (pool) {MLP + 最大池化\\$\bm{f}_{\mathrm{glob}}\in\R^{d_f}$};
+  \node[statebox, below=0.9cm of mha, minimum width=2.9cm] (qgen) {Query 生成\\$\bm{Q}=\mathrm{MLP}([\bm{f}_{\mathrm{glob}},\,\bm{e}_{\mathrm{PE}}])$};
+
+  % 第三行：本体感知编码（严格位于 Query 生成正下方）
+  \node[proc, below=0.75cm of qgen, minimum width=2.9cm] (prop) {本体感知编码\\$\bm{e}_{\mathrm{PE}}\in\R^{d_{\mathrm{PE}}}$};
+
+  % 主数据流（全正交、零交叉）
+  \draw[flow] (local) -- (pool);
+  \draw[flow] (local) -- node[above, font=\scriptsize] {$\bm{K},\,\bm{V}_{\mathrm{att}}$} (mha);
+  \draw[flow] (pool) -- (qgen);
+  \draw[flow] (prop.north) -- (qgen.south);
+  \draw[flow] (qgen.north) -- node[right, font=\scriptsize] {$\bm{Q}$} (mha.south);
+  \draw[flow] (mha) -- (out);
+
+  % 全局特征拼接跳线（沿最底部空白绕过 prop 直达 out.south，零交叉）
+  \draw[feedback] (pool.south) |- ($(prop.south)+(0,-0.42)$) -|
+    node[pos=0.75, right, font=\scriptsize] {$\bm{f}_{\mathrm{glob}}$ 拼接}
+    (out.south);
+\end{tikzpicture}

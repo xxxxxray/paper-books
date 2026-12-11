@@ -1,0 +1,28 @@
+\begin{tikzpicture}[node distance=1.4cm and 3.2cm]
+  % 上行：环境与底层 PD 跟踪
+  \node[proc, minimum width=3.1cm] (env) {物理环境 / 仿真\\真实状态 $\bm{s}_t$};
+  \node[proc, right=3.2cm of env, minimum width=3.1cm] (pd) {底层关节 PD 跟踪\\$400\,\mathrm{Hz}$ 力矩 $\bm{\tau}_j$};
+
+  % 下行：Critic（左）与 Actor（右）
+  \node[proc, below=1.7cm of env, minimum width=3.1cm] (critic) {价值网络（Critic）\\仅训练期使用 $V_{\bm{\phi}}(\bm{s}_t)$};
+  \node[statebox, below=1.7cm of pd, minimum width=3.1cm] (actor) {策略网络（Actor）\\$50\,\mathrm{Hz}$ 输出 $\bm{a}_t$};
+
+  % 1. PD -> Env（顶部水平）
+  \draw[flow] (pd.west) -- node[above, font=\scriptsize] {关节力矩 $\bm{\tau}_j$} (env.east);
+
+  % 2. Actor -> PD（右侧竖直）
+  \draw[flow] (actor.north) -- node[right, font=\scriptsize, align=left] {PD 目标位置\\$\bm{a}_t$} (pd.south);
+
+  % 3. Env -> Critic（左侧竖直）
+  \draw[flow] (env.south) -- node[left, font=\scriptsize, align=right] {特权状态\\（真值地图+接触）} (critic.north);
+
+  % 4. Env -> Actor（走中央空白通道，绝不穿过任何框或重叠虚线）
+  \draw[flow] ($(env.south)+(0.85,0)$) -- ++(0,-0.65) -|
+    node[pos=0.25, above, font=\scriptsize] {部分观测 $\bm{o}_t$（本体+感知图）}
+    ($(actor.north)+(-0.85,0)$);
+
+  % 5. Critic -> Actor（底部水平虚线）
+  \draw[feedback] (critic.east) --
+    node[below, font=\scriptsize, align=center] {优势信号 $\hat{A}_t$\\（仅训练期回传）}
+    (actor.west);
+\end{tikzpicture}

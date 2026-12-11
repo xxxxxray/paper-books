@@ -1,0 +1,15 @@
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+  \node[proc, minimum width=2.8cm] (in) {新帧投影预测\\$(h_t,\,\sigma_t^2)$};
+  \node[proc, right=0.9cm of in, minimum width=3.3cm] (bound) {方差下界约束\\$\hat{\sigma}_t^2=\max(\sigma_t^2,\,0.5\sigma_{\mathrm{prior}}^2)$};
+  \node[decision, below=0.85cm of bound, minimum width=3.2cm] (valid) {有效更新？\\$\hat{\sigma}_t^2 < 1.5\sigma_{\mathrm{prior}}^2$ 或 $\hat{\sigma}_t^2 < 0.04$};
+  \node[statebox, right=1.2cm of valid, minimum width=3.1cm] (prob) {相对精度概率\\$p_{\mathrm{win}}=\frac{\hat{\sigma}_t^{-2}}{\hat{\sigma}_t^{-2}+\sigma_{\mathrm{prior}}^{-2}}$};
+  \node[proc, below=0.95cm of valid, minimum width=2.8cm] (keep) {保持先验不变\\$(h_{\mathrm{prior}},\,\sigma_{\mathrm{prior}}^2)$};
+  \node[proc, at=(prob |- keep), minimum width=3.2cm] (samp) {采样 $\xi\sim\mathcal{U}[0,1]$\\若 $\xi<p_{\mathrm{win}}$ 则覆盖为 $(h_t,\hat{\sigma}_t^2)$};
+
+  \draw[flow] (in) -- (bound);
+  \draw[flow] (bound) -- (valid);
+  \draw[flow] (valid) -- node[above, font=\scriptsize] {是} (prob);
+  \draw[flow] (valid) -- node[left, font=\scriptsize] {否} (keep);
+  \draw[flow] (prob) -- (samp);
+  \draw[feedback] (samp.west) -- node[above, font=\scriptsize] {$\xi\ge p_{\mathrm{win}}$} (keep.east);
+\end{tikzpicture}

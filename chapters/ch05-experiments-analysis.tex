@@ -1,0 +1,123 @@
+\chapter{实验证据、可解释性与局限分析}
+\label{ch:experiments}
+
+\begin{introduction}
+  \item 系统检验原论文核心主张与实验证据的对应关系：剖析教师架构对比、学生设计消融、逐帧神经建图与时序循环建图对比以及视觉噪声退化测试。
+  \item 结合原论文注意力与池化可视化图，揭示局部注意力与全局上下文特征在训练与未见地形上的可解释分工规律。
+  \item 归纳 AME-2 的物理假设边界、典型失效模式、算力代价与未来扩展方向。
+\end{introduction}
+
+% ============================================================================
+\section{基准对比与消融实验剖析}
+\label{sec:benchmarks-ablations}
+% ============================================================================
+
+原论文在四足 ANYmal-D 与双足 TRON1 上验证了真机跑酷、稀疏落脚点与动态移动平台鲁棒性（ANYmal-D 攀爬上下高度达 $1.0\,\mathrm{m}$，TRON1 爬上 $0.48\,\mathrm{m}$、爬下 $0.88\,\mathrm{m}$，仿真中 Unitree H1 爬上 $0.65\,\mathrm{m}$、爬下 $1.0\,\mathrm{m}$；原文表 II）。为了严格剥离各个设计模块的真实贡献，作者在四类\textbf{训练阶段完全未见过}的测试地形上开展了控制变量仿真基准测试（原文 §VII, 附录 A）：
+\begin{itemize}
+  \item \textbf{Test 1（不规则重叠梅花桩）}：检验稀疏地形上的几何分布外泛化；
+  \item \textbf{Test 2（梅花桩 + 旋转托盘 + 高台攀爬）}：检验稀疏通行与攀爬技能的组合泛化；
+  \item \textbf{Test 3（大障碍绕行 + 攀爬 + 跨沟 + 攀下）}：检验避障、跳跃与攀爬的复合跑酷泛化；
+  \item \textbf{Test 4（真实碎石瓦砾网格）}：检验非结构化高风险卡脚地形的泛化。
+\end{itemize}
+
+\subsection{教师架构与学生设计消融}
+\label{subsec:ts-ablation}
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.95\linewidth]{figures/paper/teacher_student_bar.pdf}
+  \caption{不同教师策略架构（左）与学生训练设计（右）在训练地形与未见测试地形上的成功率对比及 $95\%$ Wilson 置信区间（摘自原论文~\cite{zhang2026ame2}~图 16）。}
+  \label{fig:paper-ts-bar}
+\end{figure}
+
+对图~\ref{fig:paper-ts-bar}~进行三步读图分析（原文 §VII-A, §VII-B）：
+\begin{enumerate}
+  \item \textbf{图表分组与符号对应}：左侧对比三种教师架构——本文 \texttt{AME-2}、复现的前代 \texttt{AME-1}~\cite{he2025attention}~与混合专家策略 \texttt{MoE}~\cite{chen2025gmt}；右侧对比完整 \texttt{AME-2 Student} 与七类基线消融，包括端到端视觉循环策略~\cite{rudin2025parkour}（\texttt{Visual Recurrent}）、去掉 RL 损失（\texttt{w/o RL}）、去掉表征对齐损失（\texttt{w/o Rep. Loss}）、去掉地图不确定性通道（\texttt{w/o Uncertainty}）、无教师从零训练（\texttt{w/o Teacher}）以及替换为时序循环建图（\texttt{w/ Recurrent Map}）。横轴前 3 组为训练地形，后 5 组为 Test 1--4 及其均值。
+  \item \textbf{关键可见现象}：在训练地形上，除无教师从零训练外，几乎所有教师与学生变体均取得高成功率；但一旦切换到未见测试地形，差距急剧拉开。左侧 \texttt{MoE} 教师在所有测试地形均大幅滑坡，\texttt{AME-1} 虽在纯稀疏的 Test 1 表现优异，但在混合地形 Test 2--4 上明显崩塌；右侧 \texttt{Visual Recurrent} 虽在 Test 3 略占优势，但在含稀疏区域的 Test 1、Test 2、Test 4 显著落后于本文学生；去掉 RL、表征对齐或不确定性通道均导致测试均值下降，而无教师从零训练与替换为时序循环建图在测试集几乎失效。
+  \item \textbf{机理印证}：该图直接验证了第~\ref{ch:ame2-control}~章与第~\ref{ch:neural-mapping}~章的四条核心论断——① 全局上下文特征 $\bm{f}_{\mathrm{glob}}$ 是应对混合未见地形的关键；② 单纯模仿教师（\texttt{w/o RL}）不足以在部分可观测未见地形泛化，必须引入 RL 自主适应；③ 不确定性通道 $u$ 确实被策略有效利用；④ 建图质量直接构成下游控制的硬瓶颈。
+\end{enumerate}
+
+\subsection{神经建图架构与数据分布对比}
+\label{subsec:mapping-benchmark}
+
+\begin{table}[htbp]
+  \centering
+  \caption{不同神经建图方案在训练与未见测试地形上的 $L_{0.5}$ 损失对比（越低越好，原文表 III~\cite{zhang2026ame2}）}
+  \label{tab:mapping-benchmark}
+  \begin{tabular}{@{} L{3.1cm} C{1.1cm} C{1.2cm} C{1.1cm} C{1.05cm} C{1.05cm} C{1.05cm} C{1.05cm} C{1.2cm} @{}}
+    \toprule
+    建图方案 & Dense & Climb & Sparse & Test 1 & Test 2 & Test 3 & Test 4 & avg. Test \\
+    \midrule
+    \textbf{Ours（完整）} & $-0.006$ & $-0.108$ & $0.020$ & $\bm{0.033}$ & $0.227$ & $\bm{0.036}$ & $-0.111$ & $\bm{0.046}$ \\
+    Ours（仅运动地形） & $0.020$ & $-0.090$ & $0.081$ & $0.104$ & $0.234$ & $0.087$ & $-0.075$ & $0.088$ \\
+    时序循环（SRU） & $\bm{-0.162}$ & $\bm{-0.114}$ & $\bm{-0.101}$ & $0.316$ & $\bm{0.135}$ & $0.066$ & $\bm{-0.176}$ & $0.085$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.94\linewidth]{figures/paper/mapping_compare.pdf}
+  \caption{AME-2 逐帧融合神经建图与时序循环建图基线（SRU）在训练与未见测试地形上的定性对比（摘自原论文~\cite{zhang2026ame2}~图 17）。}
+  \label{fig:paper-mapping-compare}
+\end{figure}
+
+结合表~\ref{tab:mapping-benchmark}~与图~\ref{fig:paper-mapping-compare}~可清晰识别两类建图范式的本质差异（原文 §VII-C）：
+\begin{enumerate}
+  \item \textbf{图元与坐标映射}：图~\ref{fig:paper-mapping-compare}~展示自中心高程图（机器人面朝右侧），对比真值高程（Ground Truth）、时序循环建图（Temporal Recurrent，基于空间增强循环单元 SRU）与本文建图流水线的重建结果及不确定性分布。
+  \item \textbf{关键可见现象}：时序循环模型虽然在训练地形上的 $L_{0.5}$ 数值最低（表~\ref{tab:mapping-benchmark}），且训练耗时长达本文模型的约 $5$ 倍，但在未见测试地形（尤其是 Test 1 稀疏梅花桩与 Test 2 高台前）明显出现细节模糊、不确定性语义混乱，甚至在 Test 2 高台前“幻觉”出平坦地面（反映其对攀爬训练地形的严重过拟合），直接导致图~\ref{fig:paper-ts-bar}~中 \texttt{w/ Recurrent Map} 学生踩空失败。
+  \item \textbf{数据多样性验证}：对比表~\ref{tab:mapping-benchmark}~前两行，若仅用运动训练地形训练 U-Net（\texttt{Ours (Loco-Only)}），未见测试集平均 $L_{0.5}$ 损失从 $0.046$ 恶化至 $0.088$，证明 §\ref{subsec:mapping-data-train}~中引入不可通行随机方箱与高度场网格对建图泛化不可或缺。
+\end{enumerate}
+
+在视觉退化鲁棒性测试中（原文 §VII-D），即使将测试期深度点云缺失率提高到 $20\%$ 或注入 $3\%$ 离群噪点（均超出训练域随机化上限），学生策略成功率不仅未下降反而略有提升——这是因为更多不确定区域诱导策略采取了更谨慎的保守动作；但当完全关闭前上方深度相机时，在需要仰视感知高障碍的 Test 2 与 Test 3 上成功率急剧下跌，暴露出对传感器视场角的物理敏感性。
+
+% ============================================================================
+\section{涌现行为与注意力可解释性}
+\label{sec:interpretability}
+% ============================================================================
+
+在目标到达奖励与生物动力学大腿加速度终止条件（§\ref{sec:rewards-curriculum}）的共同驱动下，策略无需人工编排步态即涌现出两类高难度物理行为（原文 §VI-C）：其一是\textbf{主动全身膝盖接触}（ANYmal-D 在攀爬高台与倾斜失衡时主动借膝盖支撑稳态）；其二是\textbf{落地冲击吸收}（ANYmal-D 下高台时以膝轻触缓冲，TRON1 跃下时先伸腿触地再屈膝泄力切换支撑腿）。
+
+更具理论价值的是 AME-2 编码器内部的\textbf{表征可解释性}。图~\ref{fig:paper-attn}~可视化了 ANYmal-D 学生策略在多种训练与未见地形上的局部注意力权重与全局池化选中频率（原文 §VI-D）。
+
+\begin{figure}[htbp]
+  \centering
+  \paperfig[0.95\linewidth]{figures/paper/emergent_attn.pdf}
+  \caption{ANYmal-D 学生策略 AME-2 编码器的神经高程图、局部注意力权重与全局上下文池化权重可视化（摘自原论文~\cite{zhang2026ame2}~图 15）。}
+  \label{fig:paper-attn}
+\end{figure}
+
+按三步读图法解读图~\ref{fig:paper-attn}：
+\begin{enumerate}
+  \item \textbf{色彩与计算含义}：每个场景并列展示神经高程图（点表示高程、竖线表示不确定性）、局部注意力权重（对应 §\ref{sec:ame2-encoder}~中 MHA 沿 $LW$ 个栅格点的 $\operatorname{softmax}$ 权重，越红表示权重越高）与全局上下文权重（统计式~\eqref{eq:max-pool}~全局最大池化中每个栅格点被选为通道最大值的二值掩码均值，越红表示被越多通道选中）。
+  \item \textbf{显著分层分工现象}：局部注意力高度集中于\textbf{下一步即将发生的足端或膝盖接触区域}（如台阶可踩面、攀爬时的前足落点与后膝支撑沿、梅花桩有效落脚面）；而全局池化权重则高度稀疏，仅点亮\textbf{定义整体地形类别的少数特征骨架点}（如前方楼梯下一级、立柱障碍与自由空间边界、高台顶面）。在未见地形 Test 1--4 上，这种分工模式得以零样本复用并动态切换（例如 Test 2 中从稀疏落脚点过渡到高台攀爬时，全局特征先跳至高台顶部，局部注意力随之切换至膝盖支撑沿）。
+  \item \textbf{与经典架构的对应}：可以理解为，AME-2 编码器在无任何显式接触标签监督的前提下，自发在隐空间演化出了近似经典模块化系统中“高层场景识别（全局特征）+ 局部落脚点/接触规划（局部注意力）”的双层推理结构。
+\end{enumerate}
+
+% ============================================================================
+\section{假设边界、退化模式与局限展望}
+\label{sec:limitations}
+% ============================================================================
+
+综合原论文讨论（原文 §VIII）与前文推导，AME-2 在以下五个维度存在明确边界与待解挑战：
+\begin{enumerate}
+  \item \textbf{2.5D 高程地图的几何维度限制}：单层高程图 $(x,y,z)$ 每个平面坐标仅允许唯一高度，无法表达悬空横梁、矮门洞或全三维洞穴结构；未来需扩展至多层高程图或基于注意力的三维体素表征。
+  \item \textbf{极端感知退化与高动态障碍}：对于高草丛、深雪等深度相机几何表面与真实物理支撑面严重背离的介质，以及存在遮挡的快速移动障碍物，现有单帧静态投影 + PWTA 融合仍可能失效。
+  \item \textbf{技能切换处的零样本失败}：未见测试地形上的绝大多数失败集中在“技能过渡期”（如 Test 2 中需在稀疏梅花桩上急减速并同时保持后腿精准落脚以发起高台攀爬），且在 Test 3 中偶发将高大障碍误判为可攀爬平台。
+  \item \textbf{目标到达接口的中间路径不可控性与能耗代价}：相比速度跟踪，目标到达减少了对中间轨迹的直接干预（面对几何可通行但语义禁行的区域不便绕行）；此外，全身膝盖接触与跃动虽提升敏捷度，但对硬件磨损与能耗较高，尚缺按需切换“节能/敏捷”风格的显式指令接口。
+  \item \textbf{全图注意力的训练算力瓶颈}：在 Isaac Gym 中训练完整流程需约 $60$ 张 RTX-4090-天（ANYmal-D，8 卡并行）与 $30$ 张 RTX-4090-天（TRON1，4 卡并行），主要开销集中在全图 $LW$ 栅格点的多头注意力反传；引入稀疏注意力有望成倍降低训练成本。
+\end{enumerate}
+
+\begin{notebox}[论文主张与实验证据的审慎核对]
+  本文在四足与双足的零样本跨地形泛化与敏捷攀爬组合指标上给出了充分的仿真消融与真机验证；但需要注意两项实验边界：其一，与 Unitree H1 已有双足基准的直接对比仅在仿真中完成，未做 H1 真机部署；其二，系统消融（图~\ref{fig:paper-ts-bar}~与表~\ref{tab:mapping-benchmark}）全部在 ANYmal-D 仿真环境下开展，双足 TRON1 上未逐项复现同等粒度的消融曲线。
+\end{notebox}
+
+\FloatBarrier
+
+\begin{exercise}
+  \begin{enumerate}
+    \item 结合图~\ref{fig:paper-ts-bar}~右侧的消融结果，分别解释 \texttt{w/o RL}、\texttt{w/o Uncertainty} 与 \texttt{w/ Recurrent Map} 三组实验各自证伪了哪种替代方案，并指出它们在未见地形上退化的核心机理。\hfill [对应 L5.5]
+    \item 说明在图~\ref{fig:paper-attn}~中，为何局部注意力在接近平坦的支撑区域呈现较为平滑的分布而非严格聚焦于单个离散像素，以及这种平滑性是否意味着表征质量退化。\hfill [对应 L5.1, L5.5]
+    \item 设想机器人需要钻过一座离地高度 $0.8\,\mathrm{m}$ 的低矮横梁（上方有顶板、下方可通行），分析当前 2.5D 最大 $z$ 值投影高程图在此场景下会发生何种建模退化，并提出一种兼容 AME-2 注意力架构的地图表征改进思路。\hfill [对应 L3.3, L5.5]
+  \end{enumerate}
+\end{exercise}
