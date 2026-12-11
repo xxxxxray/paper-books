@@ -61,6 +61,13 @@
 5. **页面留白与公式分页基线（`main.tex` 导言区统一维护）**
    - **多行公式温和跨页**：导言区全局启用 `\allowdisplaybreaks[2]`，仅在不拆页会导致明显页底留白时允许 `align`/`gather` 等多行公式按行跨页；若某两行紧密推导禁止断开，在对应行尾使用 `\\*` 局部锁定，严禁私自改为 `[4]` 或在正文中滥用 `\newpage` 手动硬分页。
    - **浮动体版面占比参数**：导言区统一放宽浮动体占比（`topfraction=0.85`、`bottomfraction=0.6`、`textfraction=0.12`、`floatpagefraction=0.75`，`topnumber=3`、`bottomnumber=2`、`totalnumber=4`），避免因默认阈值过紧产生半空浮动页；严禁在正文中对 `figure`/`table` 使用 `[H]` 强制原地放置。
+6. **自绘图表渲染视觉核验硬约束**
+   - 凡新增或修改 `figures/tikz/*.tex` 或 `figures/plots/*.pdf`，不得仅凭 LaTeX 编译通过即交付；必须在编译生成 `main.pdf` 后运行 `python scripts/render_figures.py --pdf main.pdf` 将对应页面渲染为高清 PNG（输出至 `.fig_review/`），并逐张打开图像完成视觉核验。
+   - 每张自绘图表必须同时满足以下四项硬指标，任一不达标须立即重构坐标/间距、重新编译并二次看图复验：
+     1. 线条与箭头零穿框、零非预期交叉；
+     2. 文字与框线、箭头、相邻标签零重叠、零截断；
+     3. 同行水平对齐、同列垂直对齐、反馈与跳线保持正交整洁；
+     4. 数学符号与 `SYMBOLS.md` 及正文 100% 一致，且版面无溢出。
 
 ---
 

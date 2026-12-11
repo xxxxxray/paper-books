@@ -31,6 +31,7 @@ _minted-*/
 # 编译输出与预览 PDF（保留 figures/plots/ 下的矢量插图 PDF）
 /main.pdf
 preview.*
+.fig_review/
 
 # CI 在英文 Windows Runner 上临时生成的 ctex 字体回退配置（本地不应存在）
 ctexopts.cfg
