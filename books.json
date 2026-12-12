@@ -25,14 +25,14 @@
     "subtitle": "基于注意力神经地图编码的敏捷泛化足式运动控制",
     "pdf": "pdfs/rl-ame-2.pdf",
     "cover": "covers/rl-ame-2.png",
-    "pages": 35,
-    "size_kb": 9879.8,
+    "pages": 38,
+    "size_kb": 9946.1,
     "learning": {
       "total": 25,
       "mastered": 1,
-      "understood": 1
+      "understood": 11
     },
-    "commit": "860fab5",
-    "updated_at": "2026-12-11 16:09 CST"
+    "commit": "3c05405",
+    "updated_at": "2026-12-12 21:09 CST"
   }
 ]
