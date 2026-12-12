@@ -24,22 +24,29 @@
 \end{equation}
 卷积具有\textbf{局部连接}与\textbf{平移等变性}两项核心性质：同一处台阶边缘无论出现在机器人正前方还是偏左位置，均由同一组卷积核参数提取特征，从而大幅提升样本效率与空间泛化能力。
 
-当任务需要输出与输入同分辨率的逐栅格预测（例如逐点高程与不确定性）时，单独堆叠浅层卷积的感受野有限，难以结合周围大范围地形判断遮挡区域。\textbf{U-Net}~\cite{ronneberger2015u}~采用对称的“编码器-解码器 + 跳跃连接”拓扑：
+当任务需要输出与输入同分辨率的逐栅格预测（例如逐点高程与不确定性）时，单独堆叠浅层卷积的感受野有限，难以结合周围大范围地形判断遮挡区域。\textbf{U-Net}~\cite{ronneberger2015u}~采用对称的“编码器-解码器 + 跳跃连接”拓扑（整体数据流见图~\ref{fig:unet-gated}）：
 \begin{enumerate}
-  \item \textbf{编码路径（下采样）}：通过步幅卷积或池化逐步缩小空间分辨率、增加通道数，以较大感受野捕获宏观地形结构。
-  \item \textbf{解码路径（上采样）}：通过反卷积或插值卷积逐步恢复至原始分辨率 $H\times W$。
-  \item \textbf{跳跃连接（Skip Connection）}：将编码器同分辨率的浅层特征直接拼接到解码器对应层，避免细粒度台阶边缘与窄梁宽度在下采样中丢失。
+  \item \textbf{编码路径（下采样）}：通过步幅卷积或池化逐步缩小空间分辨率（例如 $4\times 4 \to 2\times 2$）、增加通道数，使同样尺寸的卷积核在缩略图上覆盖大范围地形，捕获宏观结构并吸收局部遮挡空洞。
+  \item \textbf{解码路径（上采样）}：通过双线性插值（按空间距离对相邻格加权平均）或可学习转置卷积将缩略图逐步放大回原始分辨率 $H\times W$。由于缩略图已丢失精确边界位置，单独放大往往在台阶边缘处产生平滑模糊过渡。
+  \item \textbf{跳跃连接（Skip Connection）}：并非将左右特征图直接相加，而是将编码器同分辨率的清晰浅层特征与解码器上采样特征沿通道维度\textbf{拼接（Concatenation）}（例如两张 $4\times 4\times C$ 特征图叠合为 $4\times 4\times 2C$）。后续卷积层得以在同一栅格位置同时读取“左路清晰边缘”与“右路全局补洞”，兼顾宏观推理与像素级边缘定位。
 \end{enumerate}
 
 \subsection{门控残差融合机制}
 \label{subsec:gated-residual}
 
-在深度相机高程重建任务中，输入网格 $\bm{X}$ 的大部分清晰观测栅格本身已经接近真实高度，真正需要网络大幅修正的是存在噪声或遮挡的局部栅格。为此，AME-2 在 U-Net 输出端引入\textbf{门控残差（Gated Residual）}融合：令网络同时输出原始高程估计 $\hat{\bm{Y}}_{\mathrm{raw}}$ 与经 Sigmoid 函数 $\sigma_{\mathrm{sig}}(z)=(1+e^{-z})\inv\in(0,1)$ 映射得到的逐栅格门控权重 $\bm{G}_{\mathrm{gate}}\in(0,1)^{H\times W}$，最终预测高程为
+在深度相机高程重建任务中，输入网格 $\bm{X}$ 的大部分清晰观测栅格本身已经接近真实高度，真正需要网络大幅修正的是存在噪声或遮挡的局部栅格。为此，AME-2 将 U-Net 作为主干网络，并在其出口处增设\textbf{门控残差（Gated Residual）}混合开关（图~\ref{fig:unet-gated}）：令 U-Net 末端并行输出原始高程估计 $\hat{\bm{Y}}_{\mathrm{raw}}$、经 Sigmoid 函数 $\sigma_{\mathrm{sig}}(z)=(1+e^{-z})\inv\in(0,1)$ 映射得到的逐栅格门控权重 $\bm{G}_{\mathrm{gate}}\in(0,1)^{H\times W}$ 以及对数方差图 $\ln\hat{\sigma}^2(\bm{X})$，最终预测高程为
 \begin{equation}
   \hat{\mu}(\bm{X}) = \bm{G}_{\mathrm{gate}} \odot \hat{\bm{Y}}_{\mathrm{raw}} + (\bm{1} - \bm{G}_{\mathrm{gate}}) \odot \bm{X},
   \label{eq:gated-residual}
 \end{equation}
-其中 $\odot$ 表示逐元素乘积（Hadamard 积）。式~\eqref{eq:gated-residual}~的边界性质非常清晰：在清晰无噪区域，网络只需令 $G_{\mathrm{gate}}\to 0$ 即可直接保留原始观测，避免恒等映射误差；在遮挡或离群噪点区域，令 $G_{\mathrm{gate}}\to 1$ 即可完全由网络预测覆写输入。
+其中 $\odot$ 表示逐元素乘积（Hadamard 积）。式~\eqref{eq:gated-residual}~的边界性质非常清晰：在清晰无噪区域，网络只需令 $G_{\mathrm{gate}}\to 0$ 即可直接保留原始观测，避免神经网络拟合误差污染精准测量；在遮挡空洞或离群噪点区域，令 $G_{\mathrm{gate}}\to 1$ 即可完全由 U-Net 预测覆写输入。
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.97\linewidth}{!}{\input{figures/tikz/fig02-unet-gated.tex}}
+  \caption{U-Net 编解码、跳跃连接通道拼接与末端门控残差开关的串联数据流（示意图，未按实际比例绘制）。}
+  \label{fig:unet-gated}
+\end{figure}
 
 % ============================================================================
 \section{多头注意力机制、全局池化与混合专家网络}
@@ -51,12 +58,20 @@
 
 当高程图包含 $N = L\times W$ 个栅格点（例如 ANYmal-D 上 $N = 36\times 14 = 504$）时，机器人当前这一步真正关心的落脚点或障碍物往往仅占其中极少数区域。\textbf{注意力机制（Attention Mechanism）}~\cite{vaswani2017attention}~提供了一种根据当前上下文动态分配权重的软检索算子。
 
-设查询矩阵（Query）为 $\bm{Q}\in\R^{n_q\times d_k}$，键矩阵（Key）为 $\bm{K}\in\R^{N\times d_k}$，值矩阵（Value）为 $\bm{V}_{\mathrm{att}}\in\R^{N\times d_v}$。在 AME-2 编码器中，查询仅由当前机器人状态与全局地形上下文构成，即 $n_q=1$（单查询向 $N$ 个局部地图点发起检索）。\textbf{缩放点积注意力}定义为
+设查询矩阵（Query）为 $\bm{Q}\in\R^{n_q\times d_k}$，键矩阵（Key）为 $\bm{K}\in\R^{N\times d_k}$，值矩阵（Value）为 $\bm{V}_{\mathrm{att}}\in\R^{N\times d_v}$。四个维度记号的物理含义为：$N$ 为高程图栅格总数；$n_q$ 为查询条数（在 AME-2 编码器中每步仅由当前机器人状态与全局地形上下文发起单条查询，故 $n_q=1$）；$d_k$ 为查询与键的特征列数（两者须等长方可求内积）；$d_v$ 为值矩阵的列数，直接决定输出向量的维度。\textbf{缩放点积注意力}定义为
 \begin{equation}
-  \operatorname{Attention}(\bm{Q},\bm{K},\bm{V}_{\mathrm{att}}) = \operatorname{softmax}\!\left(\frac{\bm{Q}\bm{K}\T}{\sqrt{d_k}}\right)\bm{V}_{\mathrm{att}},
+  \operatorname{Attention}(\bm{Q},\bm{K},\bm{V}_{\mathrm{att}}) = \operatorname{softmax}\!\left(\frac{\bm{Q}\bm{K}\T}{\sqrt{d_k}}\right)\bm{V}_{\mathrm{att}}.
   \label{eq:scaled-dot-attn}
 \end{equation}
-其中 $\operatorname{softmax}$ 沿最后一个维度（即 $N$ 个栅格点）进行归一化：对向量 $\bm{z}\in\R^N$，第 $i$ 维权重为 $\alpha_i = \frac{\exp(z_i)}{\sum_{j=1}^N \exp(z_j)}$，满足 $\alpha_i > 0$ 且 $\sum_{i=1}^N \alpha_i = 1$。
+式~\eqref{eq:scaled-dot-attn}~的矩阵乘法维度传递为：
+\begin{equation}
+  \underbrace{\bm{Q}}_{n_q\times d_k}\cdot\underbrace{\bm{K}\T}_{d_k\times N}
+  \;\xrightarrow{\text{逐行 }\operatorname{softmax}}\;
+  \underbrace{\bm{\alpha}}_{n_q\times N} \cdot \underbrace{\bm{V}_{\mathrm{att}}}_{N\times d_v}
+  \;\longrightarrow\; \text{输出维度 } n_q\times d_v.
+  \label{eq:attn-dim-flow}
+\end{equation}
+上述“$\operatorname{softmax}$ 沿最后一个维度归一化”，是指对形状为 $n_q\times N$ 的相似度打分矩阵沿长度等于 $N$ 的行方向归一化：对向量 $\bm{z}\in\R^N$，第 $i$ 维权重为 $\alpha_i = \frac{\exp(z_i)}{\sum_{j=1}^N \exp(z_j)}$，满足 $\alpha_i > 0$ 且 $\sum_{i=1}^N \alpha_i = 1$。随后按该权重对全部 $N$ 个值向量加权求和，将全图浓缩为 $n_q$ 个长度为 $d_v$ 的特征向量。
 
 \begin{prereq}[缩放因子 $1/\sqrt{d_k}$ 的方差稳定依据]
   假设查询向量 $\bm{q}$ 与键向量 $\bm{k}$ 的各分量独立同分布，均值为 $0$、方差为 $1$，则其点积 $\bm{q}\T\bm{k} = \sum_{m=1}^{d_k} q_m k_m$ 的均值为 $0$，方差为 $\operatorname{Var}(\bm{q}\T\bm{k}) = d_k$。当特征维度 $d_k$ 较大时，点积幅值按 $\sqrt{d_k}$ 增长，导致 $\operatorname{softmax}$ 进入饱和区、梯度接近零。除以 $\sqrt{d_k}$ 可将点积方差严格归一化回 $1$。
@@ -68,6 +83,20 @@
   \label{eq:mha}
 \end{equation}
 其中 $\mathrm{head}_i = \operatorname{Attention}(\bm{Q}\bm{W}_i^Q,\,\bm{K}\bm{W}_i^K,\,\bm{V}_{\mathrm{att}}\bm{W}_i^V)$。
+
+在多头注意力中，所有 $h$ 个头共享同一份输入 $(\bm{Q},\bm{K},\bm{V}_{\mathrm{att}})$，而第 $i$ 个头独享一组可学习投影矩阵，记作 $(\bm{W}_i^Q,\bm{W}_i^K,\bm{W}_i^V)$。以 $N=504$、原始特征维数 $64$、$h=4$ 头（每头 $d_k=d_v=16$）为例：每组投影矩阵形状为 $64\times 16$，先将输入压至 $\bm{Q}_i\in\R^{1\times 16}$ 与 $\bm{K}_i,\bm{V}_i\in\R^{504\times 16}$，再经 $(1\times 504)(504\times 16)$ 得到 $\mathrm{head}_i\in\R^{1\times 16}$；最后将 $4$ 个头拼接回 $1\times 64$ 并乘以 $\bm{W}^O\in\R^{64\times 64}$ 融合输出。相较于单头 $1\times 64$（仅有一套空间权重，被迫将多个关键区域平均混合），多头以相近计算量提供了 $h$ 套独立注意力权重，实现不同空间线索的并行分栏提取。
+
+\begin{example}[相同输入下多头分化与单头混合手算对比]
+  设地图仅含 $2$ 个栅格（前脚格 A 特征 $[10,0]$，后膝格 B 特征 $[0,10]$），原始查询 $\bm{Q}=[1,1]$。
+  \begin{itemize}
+    \item \textbf{单头（完整 $2$ 维）}：$\bm{Q}\bm{K}\T = [10,10]$，经 $\operatorname{softmax}$ 得权重 $[50\%,50\%]$，无法区分前后支撑点；
+    \item \textbf{双头（各压至 $1$ 维）}：头 1 取 $\bm{W}_1^Q=\bm{W}_1^K=[1,0]\T$，投影后打分为 $[10,0]$，权重 $[99.99\%,0.01\%]$ 锁定格 A；头 2 取 $\bm{W}_2^Q=\bm{W}_2^K=[0,1]\T$，打分为 $[0,10]$，权重 $[0.01\%,99.99\%]$ 锁定格 B。
+  \end{itemize}
+\end{example}
+
+\begin{notebox}[多头注意力的冗余退化与软约束机制]
+  标准多头注意力公式本身不包含禁止多头趋同的数学硬约束。实际训练中主要依赖三层软机制避免退化：① 各头投影矩阵的随机初始化打破对称；② 复杂多地形强化学习奖励驱动梯度向互补空间线索分化；③ 若个别头仍出现冗余或噪声，末端融合矩阵 $\bm{W}^O$ 对应行权重可在优化中自动衰减至接近零以完成兜底。
+\end{notebox}
 
 \subsection{最大池化（Max Pooling）与混合专家网络（MoE）}
 \label{subsec:maxpool-moe}
@@ -86,17 +115,40 @@
 \end{equation}
 MoE 能够在不同地形模式下分配不同子网络容量，具有极强的函数拟合能力且避免了对 $N$ 个栅格点做高昂的注意力反传，因此在 AME-2 中被用作\textbf{价值网络（Critic）}的核心结构。
 
+\begin{paperbox}[三大模块在 AME-2 中的分工与串联关系]
+  在 AME-2 控制架构中（详见第~\ref{ch:ame2-control}~章图~\ref{fig:paper-arch}~与图~\ref{fig:attention-flow}），本节三个模块明确分工于 Actor 与 Critic：
+  \begin{itemize}
+    \item \textbf{Actor（AME-2 编码器）串联最大池化与多头注意力}：
+    \[
+      \bm{f}_{\mathrm{loc}} \xrightarrow{\text{最大池化}} \bm{f}_{\mathrm{glob}}
+      \xrightarrow{\text{拼 }\bm{e}_{\mathrm{PE}}\text{ 造 }\bm{Q}} \operatorname{MHA}(\bm{Q},\bm{f}_{\mathrm{loc}},\bm{f}_{\mathrm{loc}})
+      \xrightarrow{\text{再拼 }\bm{f}_{\mathrm{glob}}} \text{动作 MLP}.
+    \]
+    最大池化先提取全局地形上下文，再调制多头注意力聚焦关键局部落脚点，保障跨地形泛化；
+    \item \textbf{Critic（价值网络）独立采用混合专家（MoE）}：Critic 仅在训练期评估状态价值且无需泛化至未见地形，弃用高算力开销的地图 MHA 而改用 MoE，以低计算成本获得强函数拟合能力（§\ref{subsec:moe-critic}）。
+  \end{itemize}
+\end{paperbox}
+
 % ============================================================================
 \section{异方差不确定性与 \texorpdfstring{$\beta$}{beta}-NLL 损失函数}
 \label{sec:beta-nll}
 % ============================================================================
 
-普通回归网络只预测一个点估计 $\hat{\mu}(\bm{X})$，用均方误差（MSE）训练。但在深度相机建图中，被障碍物遮挡的区域根本没有有效像素，模型不仅要估计地形高度，还必须告诉下游控制策略“这个栅格的估计有多不可信”。
+AME-2 将感知建图与运动控制解耦为两个独立训练的神经网络：建图 U-Net 采用\textbf{离线监督学习}（不涉及强化学习奖励与惩罚），收敛后冻结权重，再为第~\ref{ch:ame2-control}~章用 PPO 强化学习训练的控制策略（输出全身关节目标角 $\bm{a}_t$）提供实时高程与不确定性输入。普通监督回归网络仅预测点估计 $\hat{\mu}(\bm{X})$ 并以均方误差（MSE）训练；但在深度相机建图中，被障碍物遮挡的区域缺失有效像素，模型不仅需要估计地形高度，还必须同步输出不确定性以告知下游控制策略“该栅格的可信程度”。
 
 \subsection{高斯负对数似然（NLL）与方差发散陷阱}
 \label{subsec:nll-pitfall}
 
-\textbf{异方差回归（Heteroscedastic Regression）}~\cite{kendall2017uncertainties}~假设每个输入样本（或每个栅格）的观测真值 $Y$ 服从均值和方差均依赖于输入 $\bm{X}$ 的高斯分布：$Y\mid \bm{X} \sim \N\big(\hat{\mu}(\bm{X}),\,\hat{\sigma}^2(\bm{X})\big)$。其概率密度为
+在深度相机建图离线训练中，数据流与监督关系为：
+\begin{equation}
+  \underbrace{\bm{X}}_{\text{输入：含噪/遮挡局部图}}
+  \xrightarrow{\text{建图网络（参数 }\bm{\theta}\text{）}}
+  \underbrace{\big(\hat{\mu}(\bm{X}),\;\hat{\sigma}^2(\bm{X})\big)}_{\text{输出：预测高程与方差}}
+  \overset{\text{最大似然（MLE）}}{\longleftrightarrow}
+  \underbrace{Y}_{\text{标签：仿真真实高度}}.
+  \label{eq:mapping-mle-flow}
+\end{equation}
+训练数据仅提供仿真真实高程标签 $Y$（真机部署阶段不存在 $Y$），并无人工标注的“真实不确定性标签”。为在无方差标签的条件下同时训练高程估计 $\hat{\mu}(\bm{X})$ 与不确定性 $\hat{\sigma}^2(\bm{X})$，\textbf{异方差回归（Heteroscedastic Regression）}~\cite{kendall2017uncertainties}~假设给定输入 $\bm{X}$ 时，真实高程标签 $Y$ 服从由网络参数化的高斯条件分布 $Y\mid \bm{X} \sim \N\big(\hat{\mu}(\bm{X}),\,\hat{\sigma}^2(\bm{X})\big)$，其概率密度为
 \begin{equation}
   p(Y\mid \bm{X}) = \frac{1}{\sqrt{2\pi\,\hat{\sigma}^2(\bm{X})}} \exp\!\left( -\frac{\big(Y - \hat{\mu}(\bm{X})\big)^2}{2\hat{\sigma}^2(\bm{X})} \right).
   \label{eq:gaussian-pdf}
@@ -113,6 +165,14 @@ MoE 能够在不同地形模式下分配不同子网络容量，具有极强的�
 \end{align}
 由式~\eqref{eq:nll-grad-var}~可知，当 $\hat{\sigma}^2 = (Y - \hat{\mu})^2$ 时方差梯度为零，这正是期望的校准条件。然而观察式~\eqref{eq:nll-grad-mu}~可发现一个致命缺陷~\cite{seitzer2022pitfalls}：在训练初期或复杂地形的难样本上，残差 $|Y - \hat{\mu}|$ 较大，网络若通过增大 $\hat{\sigma}^2$ 来拉低损失，就会使均值梯度被因子 $1/\hat{\sigma}^2$ 急剧缩小。难样本由此几乎不再获得均值更新，形成“高误差 $\to$ 高方差 $\to$ 均值梯度消失”的恶性循环。
 
+\begin{intuition}[高斯 NLL 的双项权衡与校准含义]
+  可将网络输出视为一条以 $\hat{\mu}$ 为中心、以 $\hat{\sigma}$ 为宽度的钟形分布曲线：
+  \begin{itemize}
+    \item \textbf{双项权衡}：在清晰观测区，预测误差 $(Y-\hat{\mu})^2 \approx 0$，最小化式~\eqref{eq:std-nll}~的第一项 $\frac{1}{2}\ln\hat{\sigma}^2$ 会驱动网络主动收窄 $\hat{\sigma}^2$；在遮挡盲区，误差 $(Y-\hat{\mu})^2$ 难以消除，若强行保持小方差会使第二项 $\frac{(Y-\hat{\mu})^2}{2\hat{\sigma}^2}$ 急剧增大，网络因而被迫放宽 $\hat{\sigma}^2$ 以降低总损失。
+    \item \textbf{校准含义}：式~\eqref{eq:nll-grad-var}~的驻点 $\hat{\sigma}^2=(Y-\hat{\mu})^2$ 表明，最优预测标准差在数值与量纲上恰好等于实际预测偏差（$\hat{\sigma}=|Y-\hat{\mu}|$）：当 $\hat{\sigma}$ 偏小（过度自信）时梯度推动其增大，偏大（过度保守）时梯度推动其缩小。
+  \end{itemize}
+\end{intuition}
+
 \subsection{\texorpdfstring{$\beta$}{beta}-NLL 损失与全变差（TV）样本加权}
 \label{subsec:beta-nll-tv}
 
@@ -126,12 +186,12 @@ MoE 能够在不同地形模式下分配不同子网络容量，具有极强的�
   \frac{\partial L_{\beta}}{\partial \hat{\mu}} &= -\frac{Y - \hat{\mu}}{\hat{\sigma}^{2 - 2\beta}}, \label{eq:bnll-grad-mu} \\
   \frac{\partial L_{\beta}}{\partial \hat{\sigma}^2} &= \frac{1}{2\hat{\sigma}^{2 - 2\beta}}\!\left(1 - \frac{(Y - \hat{\mu})^2}{\hat{\sigma}^2}\right). \label{eq:bnll-grad-var}
 \end{align}
-式~\eqref{eq:bnll-grad-mu}--\eqref{eq:bnll-grad-var}~清晰展示了 $\beta$ 的调节机理（图~\ref{fig:beta-nll-grad}）：
+在梯度下降更新高度参数时，更新步长为 $\Delta\hat{\mu} = \eta\cdot\frac{1}{\hat{\sigma}^{2-2\beta}}(Y-\hat{\mu})$，图~\ref{fig:beta-nll-grad}~纵坐标展示的正是误差项前的衰减因子 $\frac{1}{\hat{\sigma}^{2-2\beta}}$（图中等价记为 $\hat{\sigma}^{2\beta-2}$）。结合式~\eqref{eq:bnll-grad-mu}--\eqref{eq:bnll-grad-var}~与图~\ref{fig:beta-nll-grad}~可见 $\beta$ 的调节机理：
 \begin{itemize}
-  \item 方差驻点条件仍严格保持为 $\hat{\sigma}^2 = (Y - \hat{\mu})^2$，不破坏不确定性校准；
-  \item 当 $\beta = 0$ 时退化为标准 NLL，均值梯度权重按 $\hat{\sigma}^{-2}$ 衰减；
-  \item 当 $\beta = 1$ 时均值梯度严格等价于 MSE（权重恒为 $1$），完全消除梯度衰减，但方差项收敛较慢；
-  \item 取折中值 $\beta = 0.5$ 时，均值梯度按更温和的 $\hat{\sigma}^{-1}$ 缩放，既在清晰区域保持高精度，又阻止难样本通过虚高方差逃避学习。
+  \item \textbf{校准条件不变}：对任意 $\beta\in[0,1]$，方差驻点条件仍严格保持为 $\hat{\sigma}^2 = (Y - \hat{\mu})^2$；
+  \item \textbf{$\beta = 0$（标准 NLL，虚线）}：误差直接除以方差 $\hat{\sigma}^2$，方差增大即引发平方级衰减（图~\ref{fig:beta-nll-grad}~右侧急剧跌向 $0$），难样本高度更新停滞；
+  \item \textbf{$\beta = 1$（等价 MSE 高度梯度，点线）}：衰减因子恒为 $1$，高度修正力度不降权，但对极端噪点敏感且方差项收敛较慢；
+  \item \textbf{$\beta = 0.5$（AME-2 采用，实线）}：相当于\textbf{对分母中的方差开方}（由除以 $\hat{\sigma}^2$ 缓和为除以 $\hat{\sigma}$），显著减弱了方差增大对均值更新的压制，兼顾清晰区精度与难样本持续学习。
 \end{itemize}
 
 \begin{figure}[htbp]
@@ -141,12 +201,12 @@ MoE 能够在不同地形模式下分配不同子网络容量，具有极强的�
   \label{fig:beta-nll-grad}
 \end{figure}
 
-此外，批量训练中常混杂大量平坦地面与少量剧烈起伏的复杂地形。若各样本等权平均，平坦地形将主导梯度。AME-2 引入二维\textbf{全变差（Total Variation, TV）}~\cite{chambolle2004algorithm}~衡量第 $b$ 个样本真值高程图 $\bm{Y}_b\in\R^{H\times W}$ 的崎岖程度（原文式~(10)~\cite{zhang2026ame2}）：
+此外，离线监督训练建图网络时，每次反向传播从合成数据集中随机抽取 $B$ 张局部地形图组成一个\textbf{批次（Batch，$B$ 为批次样本总数）}。若批次中混杂大量平坦地面与少量剧烈起伏的复杂地形且各样本等权平均，平坦地形将占据大部分梯度权重。AME-2 引入二维\textbf{全变差（Total Variation, TV）}~\cite{chambolle2004algorithm}~衡量批次中第 $b\in\{1,\dots,B\}$ 个样本真值高程图 $\bm{Y}_b\in\R^{H\times W}$ 的崎岖程度（原文式~(10)~\cite{zhang2026ame2}）：
 \begin{align}
   \mathrm{TV}(\bm{Y}_b) &= \frac{1}{HW}\Big( \norm{\nabla_x \bm{Y}_b}_1 + \norm{\nabla_y \bm{Y}_b}_1 \Big), \label{eq:tv-def} \\
   w_b &= \frac{\mathrm{TV}(\bm{Y}_b)}{\sum_{b'=1}^{B}\mathrm{TV}(\bm{Y}_{b'}) + \varepsilon}, \label{eq:tv-weight}
 \end{align}
-其中 $\nabla_x \bm{Y}_b$ 与 $\nabla_y \bm{Y}_b$ 分别为高程图沿水平 $x,\,y$ 方向的离散一阶差分，$\norm{\cdot}_1$ 为逐元素绝对值之和，$\varepsilon > 0$ 为防除零极小常数。式~\eqref{eq:tv-weight}~自动为台阶、沟壑、碎石等高梯度样本分配更大批次权重，确保建图网络集中容量刻画关键地形突变。
+其中 $\nabla_x \bm{Y}_b$ 与 $\nabla_y \bm{Y}_b$ 分别为高程图沿水平 $x,\,y$ 方向的离散一阶差分，$\norm{\cdot}_1$ 为逐元素绝对值之和，$\varepsilon > 0$ 为防整批全平地时除零的极小常数。归一化后的权重满足 $\sum_{b=1}^{B} w_b \approx 1$，批次总损失相应写为 $L_{\mathrm{batch}} = \sum_{b=1}^{B} w_b L_{0.5}(\bm{X}_b,\bm{Y}_b)$，自动为台阶、沟壑、碎石等高梯度样本分配更大权重，确保建图网络集中容量刻画关键地形突变。
 
 \begin{intuition}[全变差与物理崎岖度的对应关系]
   在完全平坦的地面上，相邻栅格高度差全为零，故 $\mathrm{TV}(\bm{Y}_b)=0$；而在包含垂直台阶或窄柱的高程图上，边缘处的高度跳变使 $\norm{\nabla_x\bm{Y}_b}_1 + \norm{\nabla_y\bm{Y}_b}_1$ 显著增大。因此 $w_b$ 相当于一个无需人工标注的“地形难度自动加权器”。

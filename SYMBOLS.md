@@ -43,7 +43,7 @@
 | $\hat{\mu}(\bm{X}),\,\hat{\sigma}^2(\bm{X})$ | $\mathbb{R}^{H\times W}$ | 建图网络预测的逐栅格高程均值与方差（不确定性） | $\hat{\mu}(X),\,\hat{\sigma}^2(X)$ | 第 2 章 §2.3 |
 | $\mathrm{sg}[\cdot]$ | 算子 | 停止梯度（Stop-Gradient）算子 | $\mathrm{sg}[\cdot]$ | 第 2 章 §2.3 |
 | $L_\beta$ | $\mathbb{R}$ | $\beta$-NLL 损失函数（本文取 $\beta=0.5$） | $L_{0.5}$ | 第 2 章 §2.3 |
-| $\mathrm{TV}(\bm{Y}_b),\,w_b$ | $\mathbb{R}_{\ge 0}$ | 批次中第 $b$ 个样本的全变差与归一化样本权重 | $\mathrm{TV}(Y_b),\,w_b$ | 第 2 章 §2.3 |
+| $B,\,\mathrm{TV}(\bm{Y}_b),\,w_b$ | $\mathbb{N}_+,\,\mathbb{R}_{\ge 0}$ | 建图训练批次样本总数（Batch Size）、第 $b$ 个样本的全变差与归一化权重 | $B,\,\mathrm{TV}(Y_b),\,w_b$ | 第 2 章 §2.3 |
 | $\mathcal{M}$ | 2D 双层栅格 | 全局高程地图（含高程层与方差层） | $\mathcal{M}$ | 第 4 章 §4.2 |
 | $(h_t,\,\sigma_t^2)$ | $\mathbb{R}\times\mathbb{R}_{>0}$ | 当前帧局部预测投影到全局栅格 $(u,v)$ 的高程与方差 | $h_t,\,\sigma_t^2$ | 第 4 章 §4.2 |
 | $(h_{\mathrm{prior}},\,\sigma_{\mathrm{prior}}^2)$ | $\mathbb{R}\times\mathbb{R}_{>0}$ | 全局栅格 $(u,v)$ 融合前的先验高程与先验方差 | $h_{prior},\,\sigma^2_{prior}$ | 第 4 章 §4.2 |

@@ -184,6 +184,7 @@ AME-2 采用\textbf{近端策略优化（Proximal Policy Optimization, PPO）}~\
   \item \textbf{第一阶段（教师策略 Teacher）}：在仿真中向教师策略提供快速、无遮挡的真值地形图与无噪本体状态，专注探索极限敏捷技能。
   \item \textbf{第二阶段（学生策略 Student）}：学生策略只能接收真实部署时可用的含噪本体历史与在线感知输入，通过模仿教师动作（\textbf{动作蒸馏，Action Distillation}）或对齐中间特征（\textbf{表征对齐，Representation Alignment}），并结合强化学习奖励微调，将教师技能迁移到真实传感器条件下。
 \end{enumerate}
+在 AME-2 中，非对称 Actor-Critic 与 Teacher-Student 并非互斥替代，而是嵌套配合：第一阶段训练教师（轻度非对称）与第二阶段训练学生（重度非对称）内部均采用非对称 Actor-Critic，三者的精确输入权限差异汇总于第~\ref{ch:ame2-control}~章表~\ref{tab:aac-ts-inputs}。
 
 \subsection{课程学习与域随机化}
 \label{subsec:curriculum-dr}

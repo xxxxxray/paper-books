@@ -1,0 +1,30 @@
+\begin{tikzpicture}[node distance=0.7cm and 0.7cm]
+  % 上行：输入 -> 编码特征 -> 拼接融合 -> 门控残差输出（总宽约 12.6cm，100% 字号不缩放）
+  \node[proc, minimum width=2.2cm] (in) {输入网格 $\bm{X}$\\$4\times 4\times 1$（含空洞）};
+  \node[proc, right=0.6cm of in, minimum width=2.3cm] (enc) {编码特征\\$4\times 4\times C$（清晰边缘）};
+  \node[statebox, right=1.35cm of enc, minimum width=2.5cm] (concat) {通道拼接（Concat）\\$4\times 4\times 2C$（叠两页）};
+  \node[proc, right=1.2cm of concat, minimum width=2.5cm] (gate) {门控残差开关\\$\bm{G}\!\odot\!\hat{\bm{Y}}_{\mathrm{raw}}\!+\!(\bm{1}\!-\!\bm{G})\!\odot\!\bm{X}$};
+
+  % 下行：瓶颈缩略图（居中于 enc 与 concat 下方）
+  \node[proc, below=1.0cm of enc, xshift=1.85cm, minimum width=2.9cm] (bot) {下采样缩略图 $2\times 2$\\卷积捕获全局并补洞};
+
+  % 底部右侧：不确定性分支
+  \node[proc, below=1.0cm of gate, minimum width=2.5cm] (unc) {不确定性分支\\输出 $\ln\hat{\sigma}^2(\bm{X})$};
+
+  % 主连线（全正交、零穿框）
+  \draw[flow] (in.east) -- (enc.west);
+  \draw[flow] (enc.south) |- node[pos=0.25, left, font=\scriptsize] {下采样} (bot.west);
+  \draw[flow] (bot.east) -| node[pos=0.75, right, font=\scriptsize, align=left] {插值上采样\\（边缘变糊）} (concat.south);
+
+  % 跳跃连接（顶层水平虚线直连）
+  \draw[feedback] (enc.east) -- node[above, font=\scriptsize] {跳跃连接} node[below, font=\scriptsize] {传清晰边缘} (concat.west);
+
+  % 拼接融合 -> 门控开关 + 不确定性
+  \draw[flow] (concat.east) -- node[above, font=\scriptsize] {$\hat{\bm{Y}}_{\mathrm{raw}},\,\bm{G}$} (gate.west);
+  \draw[flow] ($(concat.east)+(0.55,0)$) |- (unc.west);
+
+  % 原始输入 X 绕顶部直连门控残差开关
+  \draw[feedback] (in.north) -- ++(0,0.45) -|
+    node[pos=0.25, above, font=\scriptsize] {原始输入 $\bm{X}$（清晰区 $G\approx 0$ 直接保留）}
+    (gate.north);
+\end{tikzpicture}

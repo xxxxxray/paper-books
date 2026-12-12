@@ -46,17 +46,19 @@
 \label{sec:pwta-fusion}
 % ============================================================================
 
-单帧深度相机视野有限，机器人必须借助里程计位姿将历史多帧局部预测融合进统一的二维双层全局地图 $\mathcal{M}$（高程层与方差层，初始化为站立高度平地与极大初始方差）。当新帧预测 $(h_t,\sigma_t^2)$ 投影到全局栅格 $(u,v)$（原有先验为 $(h_{\mathrm{prior}},\sigma_{\mathrm{prior}}^2)$）时，为何不能直接套用教科书中的标准高斯贝叶斯融合？
+单帧深度相机视野有限，机器人必须借助里程计位姿将历史多帧局部预测融合进统一的二维双层全局地图 $\mathcal{M}$（高程层与方差层，初始化为站立高度平地与极大初始方差）。由于全局地图 $\mathcal{M}$ 维护的是世界坐标系下的静止地形高度（状态转移为恒等映射，无需类似 IMU 运动学外推的预测步），每一帧中上一帧写回 $\mathcal{M}$ 的结果直接构成当前帧\textbf{先验} $(h_{\mathrm{prior}},\,\sigma_{\mathrm{prior}}^2)$；单帧 U-Net 预测并经里程计对齐到全局栅格 $(u,v)$ 的数值构成当前帧\textbf{观测} $(h_t,\,\sigma_t^2)$；融合后写回的 $(h_{\mathrm{new}},\,\sigma_{\mathrm{new}}^2)$ 即为\textbf{后验}。为何这一步不能直接套用教科书中的标准高斯贝叶斯融合？
 
 \subsection{标准贝叶斯融合在遮挡区的过度自信退化}
 \label{subsec:bayes-failure}
 
-在标准一维高斯贝叶斯更新（卡尔曼标量更新）中，假设各帧观测噪声条件独立，后验方差满足精度相加律：
+在标准一维高斯贝叶斯更新（标量卡尔曼更新）中，假设各帧观测噪声条件独立，后验均值与后验方差满足精度加权与精度相加律：
 \begin{equation}
+  h_{\mathrm{post}} = \frac{\sigma_t^2\,h_{\mathrm{prior}} + \sigma_{\mathrm{prior}}^2\,h_t}{\sigma_{\mathrm{prior}}^2 + \sigma_t^2},
+  \qquad
   \frac{1}{\sigma_{\mathrm{post}}^2} = \frac{1}{\sigma_{\mathrm{prior}}^2} + \frac{1}{\sigma_t^2} \implies \sigma_{\mathrm{post}}^2 = \frac{\sigma_{\mathrm{prior}}^2\,\sigma_t^2}{\sigma_{\mathrm{prior}}^2 + \sigma_t^2}.
   \label{eq:std-bayes-var}
 \end{equation}
-考虑一个被高台遮挡的盲区栅格：在连续 $k$ 帧中，由于该点始终处于遮挡区，单帧 U-Net 对同一块盲区反复输出相近的高方差 $\sigma_t^2 = \sigma_{\mathrm{occ}}^2$。若套用式~\eqref{eq:std-bayes-var}，经过 $k$ 帧后该盲区方差将退化为
+在均值更新上，式~\eqref{eq:std-bayes-var}~对大方差观测天然赋予极小权重（例如 $\sigma_{\mathrm{prior}}^2=0.04,\,\sigma_t^2=0.50$ 时新观测仅占 $7.4\%$ 的连续拉动量），因此即使观测方差较大也无需硬门控拒绝。在无神经网络的传统建图中，被遮挡栅格因无深度点落入而直接跳过更新，方差不会收缩；但在 AME-2 中，为利用 U-Net 结合周围地形对窄缝与局部遮挡进行稠密补全，缺失栅格被填入固定标记送入网络，从而每帧均会向融合器输出一组预测值 $(h_t,\,\sigma_t^2)$。考虑一个持续处于遮挡区的盲区栅格：在连续 $k$ 帧中，单帧 U-Net 对同一片固定缺失输入反复输出相近的高方差 $\sigma_t^2 = \sigma_{\mathrm{occ}}^2$。若直接套用式~\eqref{eq:std-bayes-var}，经过 $k$ 帧后该盲区方差将退化为
 \begin{equation}
   \sigma_{\mathrm{post},\,k}^2 = \frac{1}{\sigma_{\mathrm{prior}}^{-2} + k\,\sigma_{\mathrm{occ}}^{-2}} \approx \frac{\sigma_{\mathrm{occ}}^2}{k} \xrightarrow{k\to\infty} 0.
   \label{eq:bayes-collapse}
@@ -66,9 +68,14 @@
 \subsection{概率胜者为王（PWTA）更新律推导}
 \label{subsec:pwta-derivation}
 
-为彻底消除盲区方差虚假坍缩，AME-2 提出\textbf{概率胜者为王（Probabilistic Winner-Take-All, PWTA）}随机融合律（原文式~(6)--(8)~\cite{zhang2026ame2}，流程见图~\ref{fig:pwta-gate}）。
+为彻底消除盲区方差虚假坍缩，AME-2 提出\textbf{概率胜者为王（Probabilistic Winner-Take-All, PWTA）}随机融合律（原文式~(6)--(8)~\cite{zhang2026ame2}，流程见图~\ref{fig:pwta-gate}）。PWTA 并非单一封闭理论定理，而是原文 §VIII-B 所述的轻量启发式结构；其在代码数据流上按“下界限幅 $\to$ 门控过滤 $\to$ 概率替换”执行，但在设计动机上可由三类失效反例逐层推演：
+\begin{itemize}
+  \item 为消除标准贝叶斯精度相加导致的盲区方差坍缩，放弃加权平均改用\textbf{二选一全盘替换}，并软化为\textbf{相对精度概率抽签}以允许动态地形刷新；
+  \item 因改为全盘替换，在 $50\,\mathrm{Hz}$ 高频更新下，即便单帧糊帧胜率极低也会在连续抽签中洗白清晰地图，故在前置层增设\textbf{更新有效性门控}；
+  \item 为防止单帧异常低方差预测一步将栅格方差压得过低（导致后续正常观测难以修正），再对输入方差增设\textbf{先验下界限幅}。
+\end{itemize}
 
-\textbf{第一步：有效测量方差下界约束。} 为防止单帧网络偶发过度自信的离群低方差估计瞬间统治栅格，定义受先验下界截断的有效方差（原文式~(6)）：
+\textbf{第一步：有效测量方差下界约束。} 为防止单帧异常低方差预测一步将栅格方差压得过低（导致后续正常观测难以修正该栅格），对当前帧方差施加先验下界约束（原文式~(6)）：
 \begin{equation}
   \hat{\sigma}_t^2 = \max\!\big(\sigma_t^2,\; 0.5\,\sigma_{\mathrm{prior}}^2\big).
   \label{eq:pwta-eff-var}
@@ -79,7 +86,7 @@
   \hat{\sigma}_t^2 < 1.5\,\sigma_{\mathrm{prior}}^2 \quad \lor \quad \hat{\sigma}_t^2 < 0.2^2.
   \label{eq:pwta-valid}
 \end{equation}
-式~\eqref{eq:pwta-valid}~的物理含义是：若已有高质量先验，则拒绝方差远大于先验的劣质遮挡帧（$\hat{\sigma}_t^2 \ge 1.5\sigma_{\mathrm{prior}}^2$）；但若新观测本身的绝对不确定性已经极低（标准差 $< 0.2\,\mathrm{m}$），则无条件放行，以保证动态变化地形或首次看清障碍时能迅速覆盖旧地图。
+与标准贝叶斯连续加权不同，PWTA 采用“要么 $0\%$、要么 $100\%$”的全盘替换。以清晰先验 $\sigma_{\mathrm{prior}}^2=0.04$ 遭遇持续 $1\,\mathrm{s}$（$50$ 帧）的遮挡帧 $\hat{\sigma}_t^2=0.50$ 为例：若无门控，单帧覆盖概率虽仅 $p_{\mathrm{win}}=\frac{0.04}{0.04+0.50}\approx 7.4\%$，但 $50$ 帧内清晰先验被覆盖污染的累积概率高达 $1-(1-0.074)^{50}\approx 97.9\%$。因此，条件 $\hat{\sigma}_t^2 < 1.5\sigma_{\mathrm{prior}}^2$ 直接将大方差遮挡帧的胜出概率截断为 $0$（即便该帧均值碰巧接近真值，也宁可等待方差降低后再更新）；附加条件 $\hat{\sigma}_t^2 < 0.2^2$（标准差 $< 0.2\,\mathrm{m}$）则保证绝对清晰的新障碍仍可无条件放行。
 
 \textbf{第三步：相对精度覆盖概率与随机胜者更新。} 对通过门控的有效更新，按有效测量精度 $\hat{\sigma}_t^{-2}$ 与先验精度 $\sigma_{\mathrm{prior}}^{-2}$ 之比计算新观测“胜出”覆盖旧值的概率（原文式~(7)）：
 \begin{equation}
@@ -103,15 +110,30 @@
   \label{fig:pwta-gate}
 \end{figure}
 
-\subsection{边界性质与数值对比分析}
+\subsection{边界性质、全场景对照与局限分析}
 \label{subsec:pwta-properties}
 
-直接检验式~\eqref{eq:pwta-eff-var}--\eqref{eq:pwta-update}~的三个极限情形即可验证其设计合理性：
-\begin{enumerate}
-  \item \textbf{持续遮挡稳态（$\sigma_t^2 \equiv \sigma_{\mathrm{occ}}^2$）}：一旦先验方差降至 $\sigma_{\mathrm{occ}}^2$，由式~\eqref{eq:pwta-eff-var}~知 $\hat{\sigma}_t^2 = \max(\sigma_{\mathrm{occ}}^2,\,0.5\sigma_{\mathrm{occ}}^2)=\sigma_{\mathrm{occ}}^2$，覆盖后方差仍保持 $\sigma_{\mathrm{occ}}^2$，永不向零坍缩。
-  \item \textbf{单帧偶发过自信离群点（$\sigma_t^2 \ll \sigma_{\mathrm{prior}}^2$）}：受式~\eqref{eq:pwta-eff-var}~保护，$\hat{\sigma}_t^2 = 0.5\sigma_{\mathrm{prior}}^2$，代入式~\eqref{eq:pwta-pwin}~得最大单帧胜出概率受限于 $p_{\mathrm{win}} = \frac{1}{1+0.5} = \frac{2}{3}$，且即便胜出方差也最多折半；只有当高置信观测连续数帧一致出现时，方差才会按 $0.5^m$ 快速指数收敛至真实低方差水平。
-  \item \textbf{从遮挡转为清晰可见}：当机器人走近障碍使 $\sigma_t = 0.06\,\mathrm{m} < 0.2\,\mathrm{m}$ 时，门控式~\eqref{eq:pwta-valid}~无条件放行，经过数帧内即可将地图高程与方差迅速切换至精确观测值。
-\end{enumerate}
+表~\ref{tab:pwta-cases}~系统汇总了单栅格在 PWTA 融合律下可能遭遇的四类核心物理场景（超出当前相机局部视野的栅格直接跳过、保持先验不变）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{PWTA 融合律在四类核心物理场景下的响应与设计目标对照}
+  \label{tab:pwta-cases}
+  \begin{tabular}{@{} L{2.4cm} L{1.8cm} L{1.9cm} L{3.3cm} L{2.8cm} @{}}
+    \toprule
+    物理场景 & 先验 $\sigma_{\mathrm{prior}}^2$ & 新观测 $\sigma_t^2$ & PWTA 处理结果 & 解决的痛点 \\
+    \midrule
+    持续遮挡（盲区） & 较大（$0.25$） & 较大（$0.25$） & 过门控后 $50\%$ 抽签，写回方差仍为 $0.25$ & 消除盲区方差虚假坍缩 \\
+    清晰先验遇遮挡帧 & 很小（$0.04$） & 很大（$0.50$） & 被门控（条件 1）拦截拒绝，保持先验 & 防止高频抽签洗白清晰地图 \\
+    单帧过自信噪点 & 较大（$1.0$） & 极小（$0.001$） & 下界截断为 $0.5$，胜率封顶 $66.7\%$ & 防止单帧噪点锁死栅格 \\
+    走近看清 / 新障碍 & 较大或极小 & 持续很小（$<0.04$） & 门控（条件 2）放行，连续多帧胜出 & $5\sim 6$ 帧内快速刷新地形 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{notebox}[PWTA 门控在高动态遮挡场景下的失效边界]
+  若在已清晰建图的平地区域突现新障碍物，且该障碍物因远距或遮挡导致预测方差始终不满足门控条件（$\hat{\sigma}_t^2 \ge 1.5\sigma_{\mathrm{prior}}^2$ 且 $\hat{\sigma}_t \ge 0.2\,\mathrm{m}$），则对应帧将被门控直接丢弃，全局地图仍保留旧平地记忆直至机器人走近看清（$\hat{\sigma}_t < 0.2\,\mathrm{m}$）。这正是原文 §VIII-G 指出“建图模块在伴随遮挡的高动态环境中会失效”的算法根源。
+\end{notebox}
 
 图~\ref{fig:fusion-var-compare}~通过数值仿真直观对比了两种融合律：在前 25 帧持续遮挡期间，标准贝叶斯融合的标准差从 $1.0\,\mathrm{m}$ 虚假跌落至 $0.10\,\mathrm{m}$ 以下，而 PWTA 稳定维持在 $0.50\,\mathrm{m}$ 附近；在第 26 帧目标进入视野后，PWTA 在 $5\sim 6$ 帧内即迅速收敛至真实低不确定性。
 
